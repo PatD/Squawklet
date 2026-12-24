@@ -39,7 +39,7 @@ public struct MapData: Equatable, Sendable {
     static let maxLines = 9000, maxTowns = 300
 
     /// Nil if the reply isn't a whole map, such as when the service gave up part way.
-    /// With too many roads to draw, runways and main roads are kept, then the lesser ones nearest `home`.
+    /// With too many lines to draw, runways are kept, then the roads nearest `home`.
     public static func parse(_ data: Data, near home: Coordinate? = nil) -> MapData? {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let elements = root["elements"] as? [Any], root["remark"] == nil else { return nil }
@@ -56,8 +56,7 @@ public struct MapData: Equatable, Sendable {
                 let points = geometry.compactMap { ($0 as? [String: Any]).flatMap(place) }
                 if points.count > 1 {
                     let runway = tags["aeroway"] as? String == "runway"
-                    let major = runway || ["motorway", "trunk", "primary"].contains(tags["highway"] as? String ?? "")
-                    let rank = major ? (runway ? -2 : -1) : home.map { home in points.map { Geo.miles(home, $0) }.min() ?? 0 } ?? 0
+                    let rank = runway ? -1 : home.map { home in points.map { Geo.miles(home, $0) }.min() ?? 0 } ?? 0
                     found.append((Line(isRunway: runway, points: thin(points)), rank))
                 }
             } else if let name = tags["name"] as? String, let at = place(element), map.towns.count < maxTowns {

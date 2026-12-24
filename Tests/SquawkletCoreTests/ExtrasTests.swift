@@ -88,7 +88,7 @@ final class ExtrasTests: XCTestCase {
         XCTAssertTrue(MapData.query(around: Coordinate(38.512345, -98.5)).contains("38.51%2C-98.50"))
     }
 
-    func testCrowdedMapKeepsRunwaysMainRoadsAndWhatIsNearest() throws {
+    func testCrowdedMapKeepsRunwaysAndWhatIsNearest() throws {
         func way(_ tags: String, _ lat: Double) -> String {
             #"{"type":"way","tags":{\#(tags)},"geometry":[{"lat":\#(lat),"lon":-98.5},{"lat":\#(lat + 0.01),"lon":-98.5}]}"#
         }
@@ -99,7 +99,8 @@ final class ExtrasTests: XCTestCase {
         XCTAssertEqual(map.lines.count, MapData.maxLines)
         XCTAssertTrue(map.lines.contains { $0.isRunway })
         XCTAssertTrue(map.lines.contains { $0.points[0].lat == 38.5 })
-        XCTAssertTrue(map.lines.contains { $0.points[0].lat == 39.2 })
+        // A main road farther off than everything else gives way to the nearer ones.
+        XCTAssertFalse(map.lines.contains { $0.points[0].lat == 39.2 })
     }
 
     func testAirfieldsNearHomeBiggestFirst() {
