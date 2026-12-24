@@ -1,0 +1,27 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - run: UNIVERSAL=1 VERSION="${GITHUB_REF_NAME#v}" ./scripts/build-app.sh
+        if: startsWith(github.ref, 'refs/tags/v')
+      - run: ./scripts/build-app.sh
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+      - run: dist/Squawklet.app/Contents/MacOS/Squawklet --snapshot dist/snapshots
+      - uses: actions/upload-artifact@v4
+        with: { name: snapshots, path: dist/snapshots }
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          ditto -c -k --keepParent dist/Squawklet.app dist/Squawklet.zip
+          gh release create "$GITHUB_REF_NAME" dist/Squawklet.zip --generate-notes

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key><string>Squawklet</string>
+	<key>CFBundleIdentifier</key><string>io.github.squawklet</string>
+	<key>CFBundleName</key><string>Squawklet</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>__VERSION__</string>
+	<key>CFBundleVersion</key><string>__VERSION__</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>LSUIElement</key><true/>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSLocationUsageDescription</key><string>Squawklet uses your location to find the planes above you.</string>
+	<key>NSLocationWhenInUseUsageDescription</key><string>Squawklet uses your location to find the planes above you.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Squawklet reads plane positions from the home receiver you set up in Settings.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict>
+</plist>

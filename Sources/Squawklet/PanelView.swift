@@ -1,0 +1,409 @@
+import SquawkletCore
+import SwiftUI
+
+/// What opens when the menu bar item is clicked.
+struct PanelView: View {
+    @ObservedObject var model: AppModel
+    var previewing = false
+    @ViewState private var visible = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.home == nil {
+                Welcome(model: model)
+            } else {
+                RadarView(model: model, running: visible)
+                    .scaleEffect(y: visible || previewing || reduceMotion ? 1 : 0.01)
+                    .animation(reduceMotion || previewing ? nil : .easeOut(duration: 0.28), value: visible)
+                    .padding(.top, 8)
+                ForEach(model.sky.emergencies) { alarm($0) }
+                if let contact = model.chosen { details(contact) } else { quiet }
+                stationLine
+                footer
+            }
+        }
+        .frame(width: 340)
+        .foregroundStyle(Phosphor.bright)
+        .background(Phosphor.screen)
+        .environment(\.colorScheme, .dark)
+        .background(WindowWatcher { visible = $0; model.isOpen = $0 })
+    }
+
+    // MARK: Trouble, and things in orbit
+
+    private func alarm(_ contact: Contact) -> some View {
+        let flight = model.flight(contact), alert = contact.aircraft.alert
+        let code = alert?.code.map { " · squawk \($0)" } ?? ""
+        return VStack(alignment: .leading, spacing: 1) {
+            Text((alert?.title ?? "Emergency") + code).font(.system(size: 13, weight: .bold))
+            Text("\(flight.title) · \(Int(contact.miles.rounded())) mi \(Geo.compass(contact.bearing))").font(.system(size: 11))
+        }
+        .foregroundStyle(Phosphor.screen)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(Phosphor.red, in: RoundedRectangle(cornerRadius: 9))
+        .padding(.horizontal, 8).padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var stationText: String {
+        if let above = model.stationsAbove.first {
+            let station = above.station, sat = above.point
+            let how = sat.visible ? "look up!" : "not visible by eye"
+            return "\(station.name) overhead now · \(Geo.compass(sat.bearing)), \(Int(sat.elevation.rounded()))° up · \(how)"
+        }
+        guard model.haveStationData else { return "Space station times not available yet" }
+        guard let pass = model.nextPass, let from = pass.visibleFrom else { return "No visible station passes in the next 2 days" }
+        let when = from.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        return "\(pass.station.name) visible \(when) · up to \(Int(pass.maxElevation.rounded()))° · \(Geo.compass(pass.startBearing)) to \(Geo.compass(pass.endBearing))"
+    }
+
+    private var stationLine: some View {
+        HStack(spacing: 8) {
+            Canvas { context, size in
+                context.fill(PlaneShape.station(at: CGPoint(x: size.width / 2, y: size.height / 2), scale: 0.8), with: .color(Phosphor.soft))
+            }
+            .frame(width: 16, height: 12).accessibilityHidden(true)
+            Text(stationText).font(.system(size: 11.5)).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(model.stationsAbove.isEmpty ? Phosphor.soft : Phosphor.bright)
+        .padding(.horizontal, 16).frame(height: 28)
+        .overlay(alignment: .top) { Phosphor.line.frame(height: 1) }
+    }
+
+    // MARK: Someone's up there
+
+    @ViewBuilder private func details(_ contact: Contact) -> some View {
+        let flight = model.flight(contact)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Tile(flight.code)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(flight.title).font(.system(size: 15, weight: .semibold))
+                    Text(flight.subtitle)
+                        .font(.system(size: 12)).foregroundStyle(Phosphor.soft)
+                }
+                .lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            if let leg = model.leg(contact) {
+                RouteLine(leg: leg, contact: contact)
+            } else {
+                Text(flight.isAirline ? "Route not known" : "No published route")
+                    .font(.system(size: 13)).foregroundStyle(Phosphor.soft).frame(height: 40)
+            }
+            HStack(alignment: .top) {
+                Reading("Altitude", contact.aircraft.altitudeFeet.map { $0.formatted(.number.precision(.fractionLength(0)).rounded(increment: 100)) + " ft" })
+                Spacer()
+                Reading("Speed", contact.aircraft.speedMph.map { "\(Int($0.rounded())) mph" })
+                Spacer()
+                Reading("Where to look", Geo.compass(contact.bearing) + (contact.elevation.map { ", \(Int(max(0, $0).rounded()))° up" } ?? ""))
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+
+        let others = model.sky.overhead.filter { $0.id != contact.id }
+        if others.count > 3 {
+            ScrollView { rows(others) }.frame(height: 150)
+        } else if !others.isEmpty {
+            rows(others)
+        }
+    }
+
+    private func rows(_ contacts: [Contact]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(contacts) { contact in
+                let flight = model.flight(contact)
+                Button { model.selected = contact.id } label: {
+                    Row(code: flight.code, title: flight.title, detail: model.leg(contact).map { "\($0.from.code) to \($0.to.code)" } ?? flight.subtitle,
+                        right: String(format: "%.1f mi", contact.miles),
+                        under: contact.aircraft.altitudeFeet.map { $0.formatted(.number.precision(.fractionLength(0)).rounded(increment: 100)) + " ft" } ?? "")
+                }
+                .buttonStyle(RowButton())
+            }
+        }
+        .padding(.horizontal, 8).padding(.bottom, 6)
+    }
+
+    // MARK: Nobody is
+
+    private var quiet: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 4) {
+                Text(quietTitle).font(.system(size: 17, weight: .semibold))
+                Text(quietDetail).font(.system(size: 13)).foregroundStyle(Phosphor.soft)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 24)
+            if model.isOffline {
+                Button("Try Now") { model.retryNow() }
+                    .buttonStyle(.plain).font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 16).frame(height: 28)
+                    .background(Phosphor.tile, in: Capsule())
+            }
+            if !model.passed.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Earlier").font(.system(size: 11, weight: .semibold)).foregroundStyle(Phosphor.soft).padding(.leading, 16)
+                    ForEach(model.passed) { p in
+                        Row(code: p.flight.code, title: p.flight.title, detail: p.leg.map { "\($0.from.code) to \($0.to.code)" } ?? p.flight.subtitle,
+                            right: ago(p.lastSeen), under: "").padding(.horizontal, 16).frame(height: 46)
+                    }
+                }
+            }
+        }
+        .padding(.top, 10).padding(.bottom, 14)
+    }
+
+    private var quietTitle: String {
+        switch model.status {
+        case .connecting: return "Listening…"
+        case .live: return "Nothing overhead"
+        case .down(.noNetwork, _, _): return "No internet"
+        case .down: return "No flight data"
+        }
+    }
+
+    private var quietDetail: String {
+        if case .connecting = model.status { return "Asking for planes near you" }
+        if case let .down(problem, _, nextTry) = model.status {
+            let what: String
+            switch problem {
+            case .noNetwork: what = "Your Mac isn’t connected."
+            case .servicesDown: what = "The flight data services aren’t answering."
+            case .rateLimited: what = "The flight data service asked us to slow down."
+            }
+            let seconds = nextTry.map { Int($0.timeIntervalSince(model.now).rounded()) } ?? 0
+            return what + (seconds > 1 ? " Trying again in \(seconds) sec." : " Trying again now.")
+        }
+        guard let next = model.sky.approaching.first else { return "No planes on the way in the next 15 minutes" }
+        let flight = model.flight(next.contact), minutes = Int((next.seconds / 60).rounded())
+        let route = model.leg(next.contact).map { " to \($0.to.city)" } ?? ""
+        return "\(flight.title)\(route) is \(Int(next.contact.miles.rounded())) miles away and should be here in \(minutes < 1 ? "under a minute" : minutes == 1 ? "about a minute" : "about \(minutes) minutes")"
+    }
+
+    private func ago(_ date: Date) -> String {
+        let minutes = Int(model.now.timeIntervalSince(date) / 60)
+        return minutes < 1 ? "just now" : minutes < 60 ? "\(minutes) min ago" : "\(minutes / 60) hr ago"
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        HStack(spacing: 4) {
+            if let updated = model.updatedAt {
+                let age = max(0, Int(model.now.timeIntervalSince(updated)))
+                Text(age < 120 ? "Updated \(age) sec ago" : "Updated \(age / 60) min ago")
+                if case let .live(internet, receiver) = model.status {
+                    if let internet { Text("from"); Link(internet.rawValue, destination: internet.home).underline() }
+                    if receiver { Text(internet == nil ? "from your receiver" : "+ receiver") }
+                }
+            }
+            Spacer()
+            OptionsButton(model: model, previewing: previewing)
+        }
+        .font(.system(size: 11).monospacedDigit())
+        .foregroundStyle(Phosphor.soft)
+        .tint(Phosphor.soft)
+        .padding(.leading, 16).padding(.trailing, 8)
+        .frame(height: 36)
+        .overlay(alignment: .top) { Phosphor.line.frame(height: 1) }
+    }
+}
+
+struct OptionsButton: View {
+    @ObservedObject var model: AppModel
+    var previewing = false
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        if previewing {
+            Image(systemName: "slider.horizontal.3").frame(width: 28, height: 28)
+        } else {
+            Menu {
+                Button("Settings…") { NSApp.activate(); openSettings() }
+                Button("Choose Location…") { NSApp.activate(); openWindow(id: "map") }
+                Button("Show Sky Logbook") { model.showLogbook() }
+                Divider()
+                Button("Quit Squawklet") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .frame(width: 28, height: 28)
+            .accessibilityLabel("Options")
+        }
+    }
+}
+
+struct Tile: View {
+    var code: String
+    init(_ code: String) { self.code = code }
+    var body: some View {
+        Text(code).font(.system(size: 12.5, weight: .bold, design: .monospaced)).minimumScaleFactor(0.7).lineLimit(1)
+            .padding(.horizontal, 3).frame(width: 42, height: 30)
+            .background(Phosphor.tile, in: RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+struct Row: View {
+    var code: String, title: String, detail: String, right: String, under: String
+    var body: some View {
+        HStack(spacing: 10) {
+            Tile(code)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .medium))
+                Text(detail).font(.system(size: 11)).foregroundStyle(Phosphor.soft)
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(right).font(.system(size: 13))
+                if !under.isEmpty { Text(under).font(.system(size: 11)).foregroundStyle(Phosphor.soft) }
+            }
+            .monospacedDigit()
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct RowButton: ButtonStyle {
+    @ViewState private var hovering = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 8).frame(height: 46)
+            .background(Phosphor.green.opacity(configuration.isPressed ? 0.2 : hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+    }
+}
+
+struct Reading: View {
+    var name: String, value: String
+    init(_ name: String, _ value: String?) { self.name = name; self.value = value ?? "Unknown" }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.system(size: 11)).foregroundStyle(Phosphor.soft)
+            Text(value).font(.system(size: 13, weight: .medium, design: .monospaced))
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct RouteLine: View {
+    var leg: Leg
+    var contact: Contact
+
+    var body: some View {
+        let done = min(max(leg.progress(at: contact.position), 0.03), 0.97)
+        HStack(spacing: 12) {
+            end(leg.from, .leading)
+            VStack(spacing: 3) {
+                GeometryReader { g in
+                    let x = g.size.width * done, y = g.size.height / 2
+                    Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: g.size.width, y: y)) }
+                        .stroke(Phosphor.green.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
+                    Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: max(0, x - 11), y: y)) }.stroke(Phosphor.green, lineWidth: 2)
+                    PlaneShape.path(small: false, heading: 90, at: CGPoint(x: x, y: y), scale: 0.85).fill(Phosphor.amber)
+                }
+                .frame(height: 20)
+                Text(timeLeft).font(.system(size: 11)).foregroundStyle(Phosphor.soft).lineLimit(1).fixedSize()
+            }
+            end(leg.to, .trailing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("From \(leg.from.city) to \(leg.to.city), \(timeLeft)")
+    }
+
+    private func end(_ airport: Airport, _ side: HorizontalAlignment) -> some View {
+        VStack(alignment: side, spacing: 0) {
+            Text(airport.code).font(.system(size: 20, weight: .bold, design: .monospaced))
+            Text(airport.city).font(.system(size: 11)).foregroundStyle(Phosphor.soft).lineLimit(1).frame(maxWidth: 90, alignment: side == .leading ? .leading : .trailing)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var timeLeft: String {
+        let miles = Geo.miles(contact.position, leg.to.position)
+        guard let mph = contact.aircraft.speedMph, mph > 60 else { return "\(Int(miles)) mi left" }
+        let minutes = Int((miles / mph * 60).rounded())
+        return minutes < 60 ? "about \(max(1, minutes)) min left" : "about \(minutes / 60) hr \(minutes % 60) min left"
+    }
+}
+
+struct Welcome: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Canvas { context, size in
+                let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                for r in [20.0, 40, 60] { context.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(Phosphor.green.opacity(0.4))) }
+                context.fill(PlaneShape.path(small: false, heading: 52, at: CGPoint(x: c.x + 18, y: c.y - 20), scale: 1.5), with: .color(Phosphor.green))
+                context.fill(Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)), with: .color(Phosphor.bright))
+            }
+            .frame(width: 130, height: 130).accessibilityHidden(true)
+            Text("See what’s flying over you").font(.system(size: 20, weight: .semibold))
+            Text(message).font(.system(size: 13)).foregroundStyle(Phosphor.soft).multilineTextAlignment(.center).lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.locationState == .denied {
+                big("Open System Settings", filled: true) {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices")!)
+                }
+            } else {
+                big(model.locationState == .asking ? "Finding You…" : "Use My Location", filled: true) { model.useMyLocation() }
+                    .disabled(model.locationState == .asking)
+            }
+            big("Choose on a Map…", filled: false) { NSApp.activate(); openWindow(id: "map") }
+            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Phosphor.soft).padding(.top, 4)
+        }
+        .padding(28)
+    }
+
+    private var message: String {
+        switch model.locationState {
+        case .denied: return "Location is turned off for Squawklet. Turn it on in System Settings, or pick your spot on a map."
+        case .failed: return "Your Mac couldn’t find where it is. Try again, or pick your spot on a map."
+        default: return "Squawklet needs to know roughly where you are. It sends a position rounded to about a mile to the flight data service, and nothing else about you."
+        }
+    }
+
+    private func big(_ title: String, filled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 34)
+                .foregroundStyle(filled ? Phosphor.screen : Phosphor.bright)
+                .background(filled ? Phosphor.green : Phosphor.tile, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Tells us when the panel's window is really on screen, so nothing animates while it's closed.
+struct WindowWatcher: NSViewRepresentable {
+    var changed: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Watcher { Watcher(changed) }
+    func updateNSView(_ view: Watcher, context: Context) {}
+
+    final class Watcher: NSView {
+        private let changed: (Bool) -> Void
+        init(_ changed: @escaping (Bool) -> Void) { self.changed = changed; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard let window else { changed(false); return }
+            NotificationCenter.default.addObserver(self, selector: #selector(check), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            check()
+        }
+
+        @objc private func check() {
+            let visible = window?.occlusionState.contains(.visible) ?? false
+            DispatchQueue.main.async { [changed] in changed(visible) }
+        }
+    }
+}
