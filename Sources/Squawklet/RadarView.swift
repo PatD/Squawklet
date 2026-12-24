@@ -39,7 +39,7 @@ struct RadarView: View {
     private var center: CGPoint { CGPoint(x: Self.size.width / 2, y: Self.size.height / 2) }
 
     private func point(miles: Double, bearing: Double) -> CGPoint {
-        let r = CGFloat(miles / model.radius) * Self.reach, a = bearing * .pi / 180
+        let r = CGFloat(miles / model.radius) * Self.reach, a = CGFloat(bearing * .pi / 180)
         return CGPoint(x: center.x + r * sin(a), y: center.y - r * cos(a))
     }
 
