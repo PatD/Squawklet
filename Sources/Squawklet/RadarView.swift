@@ -57,6 +57,7 @@ struct RadarView: View {
             drawDial(context, sweep: still ? nil : sweep)
             drawPlanes(context, time: time, sweep: still ? nil : sweep)
             drawTroubleAndStations(context, time: time, still: still)
+            drawSanta(context, time: time)
             // Scan lines, very faint.
             var lines = Path()
             for y in stride(from: 0.5, to: Self.size.height, by: 3) {
@@ -162,6 +163,50 @@ struct RadarView: View {
             context.fill(PlaneShape.station(at: at, scale: 0.9), with: .color(Phosphor.bright.opacity(sat.visible ? 1 : 0.55)))
             write(context, station.name, at: CGPoint(x: at.x, y: at.y - 13), color: Phosphor.bright, bold: true)
         }
+    }
+
+    /// Side view: a sleigh behind four pairs of reindeer, the leader with a red nose.
+    private func drawSanta(_ context: GraphicsContext, time: Date) {
+        guard let spot = Santa.position(at: time) else { return }
+        var c = context
+        c.clip(to: circle(Self.reach))
+        c.translateBy(x: center.x + CGFloat(spot.x) * Self.reach, y: center.y + CGFloat(spot.y) * Self.reach)
+        c.addFilter(.shadow(color: Phosphor.bright.opacity(0.8), radius: 3))
+
+        var sleigh = Path()
+        sleigh.move(to: CGPoint(x: -30, y: -5))
+        sleigh.addQuadCurve(to: CGPoint(x: -15, y: 1), control: CGPoint(x: -28, y: 3))
+        sleigh.addLine(to: CGPoint(x: -15, y: -3))
+        sleigh.addLine(to: CGPoint(x: -21, y: -2))
+        sleigh.closeSubpath()
+        sleigh.addEllipse(in: CGRect(x: -24, y: -9, width: 6, height: 6))
+        sleigh.addEllipse(in: CGRect(x: -29, y: -10, width: 7, height: 7))
+        c.fill(sleigh, with: .color(Phosphor.bright))
+
+        var lines = Path()
+        lines.move(to: CGPoint(x: -31, y: 4))
+        lines.addLine(to: CGPoint(x: -16, y: 4))
+        lines.addQuadCurve(to: CGPoint(x: -13, y: 1), control: CGPoint(x: -13, y: 4))
+        lines.move(to: CGPoint(x: -15, y: -1))
+        lines.addLine(to: CGPoint(x: 24, y: -1))
+        c.stroke(lines, with: .color(Phosphor.bright), lineWidth: 0.8)
+
+        let step = CGFloat(sin(time.timeIntervalSinceReferenceDate * 9))
+        for i in 0..<4 {
+            let x = CGFloat(i) * 10 - 9, lift: CGFloat = i % 2 == 0 ? step : -step
+            var deer = Path()
+            deer.addEllipse(in: CGRect(x: x, y: -3 + lift, width: 6, height: 3.4))
+            deer.addEllipse(in: CGRect(x: x + 4.6, y: -6 + lift, width: 3, height: 2.6))
+            c.fill(deer, with: .color(Phosphor.bright))
+            var limbs = Path()
+            limbs.move(to: CGPoint(x: x + 1.5, y: lift)); limbs.addLine(to: CGPoint(x: x - 0.5 * step, y: 3 + lift))
+            limbs.move(to: CGPoint(x: x + 4.5, y: lift)); limbs.addLine(to: CGPoint(x: x + 6 + 0.5 * step, y: 3 + lift))
+            limbs.move(to: CGPoint(x: x + 5.5, y: -5.5 + lift)); limbs.addLine(to: CGPoint(x: x + 4.5, y: -9 + lift))
+            limbs.move(to: CGPoint(x: x + 5, y: -7.5 + lift)); limbs.addLine(to: CGPoint(x: x + 7, y: -8.5 + lift))
+            c.stroke(limbs, with: .color(Phosphor.bright), lineWidth: 0.8)
+            if i == 3 { c.fill(circle(1.6, at: CGPoint(x: x + 8, y: -4.6 + lift)), with: .color(Phosphor.red)) }
+        }
+        write(c, "SANTA", at: CGPoint(x: -4, y: 11), color: Phosphor.bright, bold: true)
     }
 
     private func brackets(_ c: CGPoint) -> Path {

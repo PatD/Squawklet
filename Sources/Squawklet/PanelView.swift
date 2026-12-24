@@ -19,6 +19,7 @@ struct PanelView: View {
                     .padding(.top, 8)
                 ForEach(model.sky.emergencies) { alarm($0) }
                 if let contact = model.chosen { details(contact) } else { quiet }
+                if Santa.isAbout(on: Date()) { santaLine }
                 stationLine
                 footer
             }
@@ -57,6 +58,15 @@ struct PanelView: View {
         guard let pass = model.nextPass, let from = pass.visibleFrom else { return "No visible station passes in the next 2 days" }
         let when = from.formatted(.dateTime.weekday(.abbreviated).hour().minute())
         return "\(pass.station.name) visible \(when) · up to \(Int(pass.maxElevation.rounded()))° · \(Geo.compass(pass.startBearing)) to \(Geo.compass(pass.endBearing))"
+    }
+
+    private var santaLine: some View {
+        Text("🎅 Santa is on the radar · 8 reindeer · all nose, no transponder")
+            .font(.system(size: 11.5)).lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(Phosphor.bright)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).frame(height: 28)
+            .overlay(alignment: .top) { Phosphor.line.frame(height: 1) }
     }
 
     private var stationLine: some View {
