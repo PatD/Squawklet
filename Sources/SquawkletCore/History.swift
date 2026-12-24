@@ -82,6 +82,7 @@ public struct History: Sendable {
         /// Hour of the day, 0 to 23, with the most arrivals.
         public var busiestHour: Int?
         public var busiestCount = 0
+        public init() {}
 
         public static func == (a: Day, b: Day) -> Bool {
             a.planes == b.planes && a.highest == b.highest && a.farthest?.entry == b.farthest?.entry && a.busiestHour == b.busiestHour && a.busiestCount == b.busiestCount

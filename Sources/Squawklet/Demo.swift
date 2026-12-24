@@ -33,6 +33,7 @@ enum Snapshot {
         _ = NSApplication.shared
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let model = AppModel(demo: true)
+        model.drawingSnapshot = true
         let planes = Demo.planes(at: 0)
 
         func save(_ view: some View, _ name: String) {

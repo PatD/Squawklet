@@ -46,7 +46,7 @@ struct RadarView: View {
                 model.zoom = Zoom.apply(start, factor: Double(pinch.magnification))
             }
             .onEnded { _ in pinchStart = nil })
-        .background { if !picture { InputCatcher(zoom: { model.zoomBy($0) }, step: { model.step($0) }) } }
+        .background { if !picture, !model.drawingSnapshot { InputCatcher(zoom: { model.zoomBy($0) }, step: { model.step($0) }) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Radar: \(model.sky.overhead.count) planes within \(Int(model.radius)) miles, showing \(Int(model.scale)) miles")
         .overlay { if !picture { controls } }

@@ -88,6 +88,20 @@ final class ExtrasTests: XCTestCase {
         XCTAssertTrue(MapData.query(around: Coordinate(38.512345, -98.5)).contains("38.51%2C-98.50"))
     }
 
+    func testCrowdedMapKeepsRunwaysMainRoadsAndWhatIsNearest() throws {
+        func way(_ tags: String, _ lat: Double) -> String {
+            #"{"type":"way","tags":{\#(tags)},"geometry":[{"lat":\#(lat),"lon":-98.5},{"lat":\#(lat + 0.01),"lon":-98.5}]}"#
+        }
+        let minor = #""highway":"secondary""#
+        var ways = (0..<MapData.maxLines).map { _ in way(minor, 39.0) }
+        ways += [way(minor, 38.5), way(#""highway":"trunk""#, 39.2), way(#""aeroway":"runway""#, 39.3)]
+        let map = try XCTUnwrap(MapData.parse(Data(#"{"elements":[\#(ways.joined(separator: ","))]}"#.utf8), near: home))
+        XCTAssertEqual(map.lines.count, MapData.maxLines)
+        XCTAssertTrue(map.lines.contains { $0.isRunway })
+        XCTAssertTrue(map.lines.contains { $0.points[0].lat == 38.5 })
+        XCTAssertTrue(map.lines.contains { $0.points[0].lat == 39.2 })
+    }
+
     func testLogbookReadsBackWhatItWrote() throws {
         let zone = TimeZone(identifier: "UTC")!
         func entry(_ hour: Int, hex: String, flight: String = "", from: String = "", feet: Double) -> LogEntry {

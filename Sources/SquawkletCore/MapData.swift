@@ -5,11 +5,13 @@ public struct MapData: Equatable, Sendable {
     public struct Line: Equatable, Sendable {
         public var isRunway: Bool
         public var points: [Coordinate]
+        public init(isRunway: Bool, points: [Coordinate]) { self.isRunway = isRunway; self.points = points }
     }
     public struct Town: Equatable, Sendable {
         public var name: String
         public var position: Coordinate
         public var isCity: Bool
+        public init(name: String, position: Coordinate, isCity: Bool) { self.name = name; self.position = position; self.isCity = isCity }
     }
     public var lines: [Line] = []
     /// Cities first, so they're labelled in preference to towns.
@@ -34,10 +36,11 @@ public struct MapData: Equatable, Sendable {
         return "data=" + (text.addingPercentEncoding(withAllowedCharacters: safe) ?? "")
     }
 
-    static let maxLines = 6000, maxTowns = 300
+    static let maxLines = 9000, maxTowns = 300
 
     /// Nil if the reply isn't a whole map, such as when the service gave up part way.
-    public static func parse(_ data: Data) -> MapData? {
+    /// With too many roads to draw, runways and main roads are kept, then the lesser ones nearest `home`.
+    public static func parse(_ data: Data, near home: Coordinate? = nil) -> MapData? {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let elements = root["elements"] as? [Any], root["remark"] == nil else { return nil }
         func place(_ d: [String: Any]) -> Coordinate? {
@@ -46,17 +49,23 @@ public struct MapData: Equatable, Sendable {
             return Coordinate(lat, lon)
         }
         var map = MapData()
+        var found: [(line: Line, rank: Double)] = []
         for case let element as [String: Any] in elements {
             let tags = element["tags"] as? [String: Any] ?? [:]
             if let geometry = element["geometry"] as? [Any] {
                 let points = geometry.compactMap { ($0 as? [String: Any]).flatMap(place) }
-                if points.count > 1, map.lines.count < maxLines {
-                    map.lines.append(Line(isRunway: tags["aeroway"] as? String == "runway", points: thin(points)))
+                if points.count > 1 {
+                    let runway = tags["aeroway"] as? String == "runway"
+                    let major = runway || ["motorway", "trunk", "primary"].contains(tags["highway"] as? String ?? "")
+                    let rank = major ? (runway ? -2 : -1) : home.map { home in points.map { Geo.miles(home, $0) }.min() ?? 0 } ?? 0
+                    found.append((Line(isRunway: runway, points: thin(points)), rank))
                 }
             } else if let name = tags["name"] as? String, let at = place(element), map.towns.count < maxTowns {
                 map.towns.append(Town(name: name, position: at, isCity: tags["place"] as? String == "city"))
             }
         }
+        if found.count > maxLines { found = Array(found.sorted { $0.rank < $1.rank }.prefix(maxLines)) }
+        map.lines = found.map(\.line)
         map.towns.sort { ($0.isCity ? 0 : 1, $0.name) < ($1.isCity ? 0 : 1, $1.name) }
         return map
     }

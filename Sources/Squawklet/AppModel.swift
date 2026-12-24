@@ -97,6 +97,8 @@ final class AppModel: NSObject, ObservableObject {
 
     let lookup: Lookup?
     let demo: Bool
+    /// Set while drawing PNGs, which can't draw the AppKit view that catches scrolling and keys.
+    var drawingSnapshot = false
     private let defaults: UserDefaults
     private let locator = CLLocationManager()
     private let internet = HTTPFetcher()

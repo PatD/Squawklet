@@ -36,7 +36,7 @@ struct MapStore {
     func saved(for home: Coordinate) -> MapData? {
         guard let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data),
               Geo.miles(saved.center, home) < 5, Date().timeIntervalSince(saved.fetched) < 30 * 86400 else { return nil }
-        return MapData.parse(saved.reply)
+        return MapData.parse(saved.reply, near: home)
     }
 
     struct Failed: Error {
@@ -54,7 +54,7 @@ struct MapStore {
         catch { return .failure(Failed(why: error.localizedDescription)) }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else { return .failure(Failed(why: "The map service answered with error \(code).")) }
-        guard let map = MapData.parse(data) else { return .failure(Failed(why: "The map service didn’t send a whole map.")) }
+        guard let map = MapData.parse(data, near: home) else { return .failure(Failed(why: "The map service didn’t send a whole map.")) }
         let saved = Saved(center: home.rounded, fetched: Date(), reply: data)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(saved).write(to: file)
