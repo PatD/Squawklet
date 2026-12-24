@@ -113,12 +113,15 @@ struct RadarView: View {
     }
 
     private func drawMap(_ context: GraphicsContext) {
-        guard let map = model.mapShapes else { return }
+        guard let map = model.mapShapes else {
+            write(context, model.mapProblem == nil ? "loading map…" : "map unavailable", at: CGPoint(x: 8, y: center.y), color: Phosphor.soft, anchor: .leading)
+            return
+        }
         var c = context
         c.clip(to: circle(Self.reach))
         let k = Self.reach / CGFloat(model.scale)
         let place = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: CGFloat(-model.up * .pi / 180)).scaledBy(x: k, y: k)
-        c.stroke(map.roads.applying(place), with: .color(Phosphor.green.opacity(0.24)), lineWidth: 0.8)
+        c.stroke(map.roads.applying(place), with: .color(Phosphor.green.opacity(0.42)), lineWidth: 1)
         c.stroke(map.runways.applying(place), with: .color(Phosphor.green.opacity(0.6)), lineWidth: 2)
         var labelled: [CGPoint] = []
         for town in map.towns where labelled.count < 5 {

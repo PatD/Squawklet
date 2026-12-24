@@ -25,6 +25,8 @@ public struct MapData: Equatable, Sendable {
         let text = "[out:json][timeout:60];("
             + "way[\"highway\"~\"^(motorway|trunk)$\"](around:80000,\(near));"
             + "way[\"highway\"=\"primary\"](around:40000,\(near));"
+            // Country roads are all there is in some places, so take the nearer ones too.
+            + "way[\"highway\"=\"secondary\"](around:25000,\(near));"
             + "way[\"aeroway\"=\"runway\"](around:80000,\(near));"
             + "node[\"place\"~\"^(city|town)$\"](around:80000,\(near));"
             + ");out geom;"

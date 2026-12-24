@@ -30,7 +30,7 @@ struct SettingsView: View {
                 }
                 Toggle("Map lines (roads, runways and towns)", isOn: $model.mapOn)
                 if model.mapOn, model.mapShapes == nil {
-                    Text(model.mapFailed ? "The map couldn’t be loaded. Trying again in a few minutes." : "Loading the map…").foregroundStyle(.secondary)
+                    Text(model.mapProblem.map { "\($0) Trying again in a few minutes." } ?? "Loading the map…").foregroundStyle(.secondary)
                 }
                 Toggle("Ping when a plane arrives overhead", isOn: $model.ping)
                 Toggle("⌃⌥S opens the radar window", isOn: $model.shortcut)

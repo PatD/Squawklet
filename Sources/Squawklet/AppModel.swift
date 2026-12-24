@@ -55,11 +55,13 @@ final class AppModel: NSObject, ObservableObject {
         didSet {
             defaults.set(mapOn, forKey: "mapOn")
             mapRetry = .distantPast
+            mapProblem = nil
             loadMap()
         }
     }
     @Published private(set) var mapShapes: MapShapes?
-    @Published private(set) var mapFailed = false
+    /// Why the last try at the map didn't work.
+    @Published private(set) var mapProblem: String?
     @Published private(set) var history = History()
     @Published var style: MenuBarStyle { didSet { defaults.set(style.rawValue, forKey: "style"); refresh() } }
     @Published var receiverOn: Bool { didSet { defaults.set(receiverOn, forKey: "receiverOn"); resetReceiver() } }
@@ -442,12 +444,18 @@ final class AppModel: NSObject, ObservableObject {
         }
         mapLoading = true
         Task {
-            let map = await mapStore.fetch(for: home)
+            let result = await mapStore.fetch(for: home)
             mapLoading = false
-            mapFailed = map == nil
-            // The service is shared and free, so a failure waits a while.
-            if let map { mapShapes = MapShapes(map, home: home); mapCenter = home }
-            else { mapRetry = Date().addingTimeInterval(600) }
+            switch result {
+            case let .success(map):
+                mapShapes = MapShapes(map, home: home)
+                mapCenter = home
+                mapProblem = nil
+            case let .failure(failure):
+                // The service is shared and free, so a failure waits a while.
+                mapProblem = failure.why
+                mapRetry = Date().addingTimeInterval(600)
+            }
         }
     }
 

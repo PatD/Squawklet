@@ -39,17 +39,25 @@ struct MapStore {
         return MapData.parse(saved.reply)
     }
 
-    func fetch(for home: Coordinate) async -> MapData? {
+    struct Failed: Error {
+        var why: String
+    }
+
+    func fetch(for home: Coordinate) async -> Result<MapData, Failed> {
         var request = URLRequest(url: MapData.service, timeoutInterval: 90)
         request.httpMethod = "POST"
         request.setValue("Squawklet/1.0 (+https://github.com/PatD/Squawklet)", forHTTPHeaderField: "User-Agent")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data(MapData.query(around: home).utf8)
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200, let map = MapData.parse(data) else { return nil }
+        let data: Data, response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: request) }
+        catch { return .failure(Failed(why: error.localizedDescription)) }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { return .failure(Failed(why: "The map service answered with error \(code).")) }
+        guard let map = MapData.parse(data) else { return .failure(Failed(why: "The map service didn’t send a whole map.")) }
         let saved = Saved(center: home.rounded, fetched: Date(), reply: data)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(saved).write(to: file)
-        return map
+        return .success(map)
     }
 }
