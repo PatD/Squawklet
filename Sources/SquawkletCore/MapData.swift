@@ -36,7 +36,7 @@ public struct MapData: Equatable, Sendable {
         return "data=" + (text.addingPercentEncoding(withAllowedCharacters: safe) ?? "")
     }
 
-    static let maxLines = 9000, maxTowns = 300
+    static let maxLines = 15000, maxTowns = 300
 
     /// Nil if the reply isn't a whole map, such as when the service gave up part way.
     /// With too many lines to draw, runways are kept, then the roads nearest `home`.

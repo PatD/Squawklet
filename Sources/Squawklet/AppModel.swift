@@ -508,8 +508,8 @@ final class AppModel: NSObject, ObservableObject {
                      MapData.Line(isRunway: true, points: [Geo.move(home, bearing: 140, miles: 6), Geo.move(home, bearing: 150, miles: 7)])]
         airfields = [Airfield(code: "SLN", name: "Salina Regional", position: Geo.move(home, bearing: 110, miles: 9), rank: 1),
                      Airfield(code: "3K8", name: "Comanche County", position: Geo.move(home, bearing: 210, miles: 5), rank: 2)]
-        chosenAirfield = airfields[1].id
         airportsOn = true
+        chosenAirfield = airfields[1].id
         map.towns = [MapData.Town(name: "Lindsborg", position: Geo.move(home, bearing: 30, miles: 7), isCity: false)]
         mapShapes = MapShapes(map, home: home)
         mapOn = true
