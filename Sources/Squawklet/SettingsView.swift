@@ -28,6 +28,7 @@ struct SettingsView: View {
                     Slider(value: $model.up, in: 0...345, step: 15).frame(width: 150)
                     Text(Geo.compass(model.up)).monospacedDigit().frame(width: 60, alignment: .trailing)
                 }
+                Toggle("Airports and airstrips", isOn: $model.airportsOn)
                 Toggle("Map lines (roads, runways and towns)", isOn: $model.mapOn)
                 if model.mapOn, model.mapShapes == nil {
                     Text(model.mapProblem.map { "\($0) Trying again in a few minutes." } ?? "Loading the map…").foregroundStyle(.secondary)
@@ -77,7 +78,7 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Text("Live positions from [adsb.fi](https://adsb.fi) and [adsb.lol](https://adsb.lol). Routes and airlines from [Virtual Radar Server](https://github.com/vradarserver/standing-data). Space station orbits from [CelesTrak](https://celestrak.org). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).")
+                Text("Live positions from [adsb.fi](https://adsb.fi) and [adsb.lol](https://adsb.lol). Routes and airlines from [Virtual Radar Server](https://github.com/vradarserver/standing-data). Space station orbits from [CelesTrak](https://celestrak.org). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Airports from [OurAirports](https://ourairports.com).")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

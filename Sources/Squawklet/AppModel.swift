@@ -59,6 +59,17 @@ final class AppModel: NSObject, ObservableObject {
             loadMap()
         }
     }
+    @Published var airportsOn: Bool {
+        didSet {
+            defaults.set(airportsOn, forKey: "airportsOn")
+            chosenAirfield = nil
+            loadAirfields()
+        }
+    }
+    @Published private(set) var airfields: [Airfield] = []
+    /// The airport tapped on the radar, whose name is showing.
+    @Published var chosenAirfield: String?
+    private var airfieldsFor: Coordinate?
     @Published private(set) var mapShapes: MapShapes?
     /// Why the last try at the map didn't work.
     @Published private(set) var mapProblem: String?
@@ -146,6 +157,7 @@ final class AppModel: NSObject, ObservableObject {
         ping = defaults.bool(forKey: "ping")
         shortcut = defaults.object(forKey: "shortcut") as? Bool ?? true
         mapOn = defaults.bool(forKey: "mapOn")
+        airportsOn = defaults.object(forKey: "airportsOn") as? Bool ?? true
         if let data = defaults.data(forKey: "stations"), let saved = try? JSONDecoder().decode([Station: StationTracker.Saved].self, from: data) {
             stations = StationTracker(saved: saved)
         }
@@ -256,6 +268,7 @@ final class AppModel: NSObject, ObservableObject {
         feeds.isOpen = isOpen
         feeds.isBusy = !sky.overhead.isEmpty || !sky.approaching.isEmpty
         loadMap()
+        loadAirfields()
         for station in stations.due(at: now) {
             Task {
                 guard let reply = await internet.text(station.elementsURL), stations.accept(reply, for: station, at: Date()) else { return }
@@ -437,6 +450,16 @@ final class AppModel: NSObject, ObservableObject {
         isOpen = !openWindows.isEmpty
     }
 
+    /// The list ships with the app, so this needs no network and sends nothing.
+    private func loadAirfields() {
+        guard airportsOn, !demo, let home else { return }
+        if let at = airfieldsFor, Geo.miles(at, home) < 1 { return }
+        guard let folder = Self.dataFolder,
+              let list = try? String(contentsOf: folder.appendingPathComponent("airfields.tsv"), encoding: .utf8) else { return }
+        airfields = Airfield.near(home, miles: Sky.searchMiles, in: list)
+        airfieldsFor = home
+    }
+
     private func loadMap() {
         guard mapOn, !demo, let home, mapShapes == nil, !mapLoading, Date() >= mapRetry else { return }
         if let saved = mapStore.saved(for: home) {
@@ -488,6 +511,10 @@ final class AppModel: NSObject, ObservableObject {
         var map = MapData()
         map.lines = [MapData.Line(isRunway: false, points: [Geo.move(home, bearing: 250, miles: 14), home, Geo.move(home, bearing: 80, miles: 14)]),
                      MapData.Line(isRunway: true, points: [Geo.move(home, bearing: 140, miles: 6), Geo.move(home, bearing: 150, miles: 7)])]
+        airfields = [Airfield(code: "SLN", name: "Salina Regional", position: Geo.move(home, bearing: 110, miles: 9), rank: 1),
+                     Airfield(code: "3K8", name: "Comanche County", position: Geo.move(home, bearing: 210, miles: 5), rank: 2)]
+        chosenAirfield = airfields[1].id
+        airportsOn = true
         map.towns = [MapData.Town(name: "Lindsborg", position: Geo.move(home, bearing: 30, miles: 7), isCity: false)]
         mapShapes = MapShapes(map, home: home)
         mapOn = true

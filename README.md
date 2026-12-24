@@ -10,6 +10,7 @@ It also tells you when you can see the **International Space Station** or China'
 
 - **Zoom** out to 50 miles by scrolling, pinching or the magnifier buttons, to see what's coming your way.
 - **Turn it** to match the view from your window: drag around the radar, or set it in Settings.
+- **Airports and airstrips** nearby, small ones included. Tap one for its name.
 - **Map lines** (off until you turn them on) show roads, runways and town names faintly under the planes.
 - Helicopters, military planes, jumbos and gliders each have their own **shape**.
 - **Pop it out** into its own window for a second screen or full screen. Arrow keys step through the planes, and ⌃⌥S opens the window from anywhere.
@@ -44,6 +45,7 @@ Steps 4 and 5 happen only the first time. They appear because this free app isn'
 - **Live positions:** [adsb.fi](https://adsb.fi), with [adsb.lol](https://adsb.lol) (ODbL) as a backup. Both rely on volunteers' receivers, so low planes can be missed in remote areas. adsb.fi's data is for personal, non-commercial use.
 - **Routes, airlines and airports:** [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) (CC0), included in the app. Flight numbers get reused, so a route is only shown when it fits where the plane is and which way it's heading.
 - **A receiver at home (optional):** in Settings, enter the address of anything that serves `aircraft.json`, such as readsb, tar1090, ultrafeeder or PiAware.
+- **Airports on the radar:** [OurAirports](https://ourairports.com) (public domain), included in the app.
 - **Map lines (optional):** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), from the Overpass service, fetched about once a month.
 - **Aircraft details:** year built comes with the live data; seats and sizes are typical published figures for common types, included in the app.
 - **Space station orbits:** [CelesTrak](https://celestrak.org), fetched twice a day and saved, so predictions keep working offline for several days.

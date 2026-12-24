@@ -56,6 +56,7 @@ struct RadarView: View {
         VStack {
             HStack {
                 key(model.mapOn ? "map.fill" : "map", model.mapOn ? "Hide map lines" : "Show map lines") { model.mapOn.toggle() }
+                key("airplane.departure", model.airportsOn ? "Hide airports" : "Show airports", on: model.airportsOn) { model.airportsOn.toggle() }
                 if model.up != 0 { key("location.north.line.fill", "Put north on top") { model.up = 0 } }
                 Spacer()
                 if let popOut { key("arrow.up.left.and.arrow.down.right", "Open the radar in its own window", popOut) }
@@ -70,9 +71,9 @@ struct RadarView: View {
         .padding(8)
     }
 
-    private func key(_ symbol: String, _ name: String, _ action: @escaping () -> Void) -> some View {
+    private func key(_ symbol: String, _ name: String, on: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Phosphor.soft)
+            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(on ? Phosphor.bright : Phosphor.soft)
                 .frame(width: 22, height: 22).background(Phosphor.tile, in: Circle())
         }
         .buttonStyle(.plain).help(name).accessibilityLabel(name)
@@ -90,7 +91,12 @@ struct RadarView: View {
             let p = point(miles: min(c.miles, model.scale), bearing: c.bearing)
             return (c.id, hypot(p.x - tap.x, p.y - tap.y))
         }.min { $0.1 < $1.1 }
-        if let near, near.1 < 26 { model.selected = near.0 }
+        if let near, near.1 < 26 { model.selected = near.0; return }
+        // Otherwise a tap on an airport shows its name, and a tap elsewhere puts it away.
+        guard model.airportsOn else { return }
+        let field = model.airfields.compactMap { f in fieldSpot(f).map { (f.id, hypot($0.x - tap.x, $0.y - tap.y)) } }
+            .min { $0.1 < $1.1 }
+        model.chosenAirfield = field.flatMap { $0.1 < 14 && $0.0 != model.chosenAirfield ? $0.0 : nil }
     }
 
     private func scope(at time: Date, still: Bool) -> some View {
@@ -100,6 +106,7 @@ struct RadarView: View {
             let sweep = Geo.wrap(time.timeIntervalSinceReferenceDate / Self.turn * 360)
             drawDial(context, sweep: still ? nil : sweep)
             if model.mapOn, !picture { drawMap(context) }
+            if model.airportsOn, !picture { drawAirfields(context) }
             drawPlanes(context, time: time, sweep: still ? nil : sweep)
             drawTroubleAndStations(context, time: time, still: still)
             drawSanta(context, time: time)
@@ -109,6 +116,38 @@ struct RadarView: View {
                 lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: Self.size.width, y: y))
             }
             context.stroke(lines, with: .color(.black.opacity(0.22)), lineWidth: 1)
+        }
+    }
+
+    /// Where an airport sits on the scope, or nil if it's off the edge.
+    private func fieldSpot(_ field: Airfield) -> CGPoint? {
+        guard let home = model.home else { return nil }
+        let miles = Geo.miles(home, field.position)
+        return miles <= model.scale ? point(miles: miles, bearing: Geo.bearing(home, field.position)) : nil
+    }
+
+    private func drawAirfields(_ context: GraphicsContext) {
+        var shown = 0
+        var labelled: [CGPoint] = []
+        var chosen: (Airfield, CGPoint)?
+        // The list is biggest first, so those win the space.
+        for field in model.airfields where shown < 30 {
+            guard let at = fieldSpot(field) else { continue }
+            shown += 1
+            if field.id == model.chosenAirfield { chosen = (field, at) }
+            let r: CGFloat = field.rank == 2 ? 2.5 : 3.5
+            var mark = circle(r, at: at)
+            mark.move(to: CGPoint(x: at.x - r - 2, y: at.y + r + 2))
+            mark.addLine(to: CGPoint(x: at.x + r + 2, y: at.y - r - 2))
+            context.stroke(mark, with: .color(Phosphor.soft.opacity(0.85)), lineWidth: 1)
+            if labelled.count < 7, !labelled.contains(where: { abs($0.x - at.x) < 34 && abs($0.y - at.y) < 13 }) {
+                labelled.append(at)
+                write(context, field.code, at: CGPoint(x: at.x, y: at.y - 10), color: Phosphor.soft.opacity(0.8))
+            }
+        }
+        if let (field, at) = chosen {
+            let x = min(max(at.x, 90), Self.size.width - 90)
+            write(context, field.name, at: CGPoint(x: x, y: at.y + 12), color: Phosphor.bright, bold: true)
         }
     }
 

@@ -102,6 +102,12 @@ final class ExtrasTests: XCTestCase {
         XCTAssertTrue(map.lines.contains { $0.points[0].lat == 39.2 })
     }
 
+    func testAirfieldsNearHomeBiggestFirst() {
+        let list = "AAA\tNear Strip\t38.51\t-98.50\t2\nBBB\tCounty\t38.70\t-98.50\t1\nCCC\tFar Away\t45.0\t-98.5\t0\nbroken line\n"
+        XCTAssertEqual(Airfield.near(home, miles: 50, in: list).map(\.code), ["BBB", "AAA"])
+        XCTAssertEqual(Airfield.near(home, miles: 5, in: list).map(\.name), ["Near Strip"])
+    }
+
     func testLogbookReadsBackWhatItWrote() throws {
         let zone = TimeZone(identifier: "UTC")!
         func entry(_ hour: Int, hex: String, flight: String = "", from: String = "", feet: Double) -> LogEntry {
