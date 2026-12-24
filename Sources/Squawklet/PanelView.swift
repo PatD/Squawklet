@@ -9,7 +9,6 @@ struct PanelView: View {
     @ViewState private var visible = false
     @ViewState private var showToday = false
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,8 +16,6 @@ struct PanelView: View {
                 Welcome(model: model)
             } else {
                 RadarView(model: model, running: visible, popOut: previewing ? nil : { NSApp.activate(); openWindow(id: "radar") })
-                    .scaleEffect(y: visible || previewing || reduceMotion ? 1 : 0.01)
-                    .animation(reduceMotion || previewing ? nil : .easeOut(duration: 0.28), value: visible)
                     .padding(.top, 8)
                 ForEach(model.sky.emergencies) { alarm($0) }
                 if let contact = model.chosen { details(contact) } else { quiet }
