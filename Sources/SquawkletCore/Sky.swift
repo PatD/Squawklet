@@ -22,6 +22,8 @@ public struct Sky: Equatable, Sendable {
     public var approaching: [Approach] = []
     /// Planes declaring trouble anywhere in the search area, nearest first.
     public var emergencies: [Contact] = []
+    /// Everything airborne in the search area, nearest first, for the radar when zoomed out.
+    public var nearby: [Contact] = []
     public init() {}
 
     public static let searchMiles = 50.0
@@ -32,6 +34,7 @@ public struct Sky: Equatable, Sendable {
         for plane in aircraft where !plane.onGround && now.timeIntervalSince(plane.fixedAt) < Self.staleAfter {
             let contact = Contact(plane, home: home, at: now)
             if plane.alert != nil, contact.miles <= Self.searchMiles { emergencies.append(contact) }
+            if contact.miles <= Self.searchMiles { nearby.append(contact) }
             if contact.miles <= radius {
                 overhead.append(contact)
             } else if let seconds = contact.secondsUntil(within: radius), seconds <= Self.lookAhead {
@@ -41,6 +44,7 @@ public struct Sky: Equatable, Sendable {
         overhead.sort { ($0.elevation ?? -1, -$0.miles) > ($1.elevation ?? -1, -$1.miles) }
         approaching.sort { $0.seconds < $1.seconds }
         emergencies.sort { $0.miles < $1.miles }
+        nearby.sort { $0.miles < $1.miles }
     }
 }
 

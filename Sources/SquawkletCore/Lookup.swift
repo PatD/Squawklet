@@ -4,6 +4,10 @@ public struct Airport: Equatable, Sendable {
     public var code: String
     public var city: String
     public var position: Coordinate
+
+    public init(code: String, city: String, position: Coordinate) {
+        self.code = code; self.city = city; self.position = position
+    }
 }
 
 public struct Airline: Equatable, Sendable {
@@ -35,6 +39,7 @@ public struct Leg: Equatable, Sendable {
 public final class Lookup: @unchecked Sendable {
     private let airlines: [String: Airline]
     private let airports: [String: Airport]
+    private let byCode: [String: Airport]
     private let routes: Data
     private let count: Int
     private static let header = 8, record = 12
@@ -51,6 +56,7 @@ public final class Lookup: @unchecked Sendable {
             guard f.count == 5, let lat = Double(f[3]), let lon = Double(f[4]) else { return nil }
             return (f[0], Airport(code: f[1].isEmpty ? f[0] : f[1], city: f[2], position: Coordinate(lat, lon)))
         }, uniquingKeysWith: { a, _ in a })
+        byCode = Dictionary(airports.values.map { ($0.code, $0) }, uniquingKeysWith: { a, _ in a })
         routes = try Data(contentsOf: folder.appendingPathComponent("routes.bin"), options: .mappedIfSafe)
         guard routes.count >= Self.header, routes.prefix(4) == Data("OVH1".utf8) else { throw FeedParser.BadFeed() }
         count = Self.uint32(routes, 4)
@@ -58,6 +64,9 @@ public final class Lookup: @unchecked Sendable {
     }
 
     public func airline(icao: String) -> Airline? { airlines[icao] }
+
+    /// By the code shown in the app, which is what the logbook records.
+    public func airport(code: String) -> Airport? { byCode[code] }
 
     public func route(callsign: String) -> [Airport] {
         var key = Array(callsign.utf8)

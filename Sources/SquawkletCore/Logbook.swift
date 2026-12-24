@@ -52,6 +52,8 @@ public struct VisitTracker: Sendable {
     public init() {}
 
     public var openCount: Int { open.count }
+    /// Visits still under way.
+    public var current: [LogEntry] { Array(open.values) }
 
     public mutating func saw(_ contact: Contact, flight: Flight, leg: Leg?, at now: Date) {
         let plane = contact.aircraft

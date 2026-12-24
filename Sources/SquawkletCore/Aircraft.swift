@@ -14,6 +14,12 @@ public struct Aircraft: Equatable, Sendable, Identifiable {
     public var speedKnots: Double?
     public var track: Double?
     public var military = false
+    /// The broadcast's kind of aircraft, such as "A7" for a helicopter.
+    public var category: String?
+    /// Year built, when the feed's aircraft database knows it.
+    public var year: Int?
+    /// Feet per minute; positive is climbing.
+    public var verticalRate: Double?
     public var squawk: String?
     /// The broadcast's own emergency field, such as "none" or "general".
     public var emergencyField: String?
@@ -49,7 +55,7 @@ public enum FeedParser {
         return list.prefix(maxAircraft).compactMap { ($0 as? [String: Any]).flatMap { aircraft($0, receivedAt) } }
     }
 
-    private static let altitudes = -2000.0...150_000.0, speeds = 0.0...2500.0
+    private static let altitudes = -2000.0...150_000.0, speeds = 0.0...2500.0, rates = -60_000.0...60_000.0
 
     private static func aircraft(_ d: [String: Any], _ received: Date) -> Aircraft? {
         // A broken feed can send nonsense; anything outside what's physically possible counts as missing.
@@ -64,7 +70,7 @@ public enum FeedParser {
         guard let hex = text("hex"), let lat = number("lat"), let lon = number("lon"),
               (-90...90).contains(lat), (-180...180).contains(lon) else { return nil }
         let callsign = text("flight")?.uppercased()
-        return Aircraft(
+        var plane = Aircraft(
             hex: hex.lowercased(), callsign: callsign?.contains("@") == true ? nil : callsign,
             registration: text("r"), type: text("t")?.uppercased(), typeName: text("desc"),
             position: Coordinate(lat, lon), fixedAt: received.addingTimeInterval(-(number("seen_pos", 0...1e9) ?? 0)),
@@ -73,6 +79,10 @@ public enum FeedParser {
             speedKnots: number("gs", speeds) ?? number("speed", speeds), track: number("track", 0...360),
             military: (Int(number("dbFlags") ?? 0) & 1) == 1,
             squawk: text("squawk"), emergencyField: text("emergency"))
+        plane.category = text("category")?.uppercased()
+        plane.year = text("year").flatMap { Int($0) }.flatMap { (1900...2200).contains($0) ? $0 : nil }
+        plane.verticalRate = number("baro_rate", rates) ?? number("geom_rate", rates)
+        return plane
     }
 
     /// Combines feeds: the newest position wins, and details one feed lacks come from the other.
@@ -89,6 +99,9 @@ public enum FeedParser {
             new.speedKnots = new.speedKnots ?? old.speedKnots
             new.track = new.track ?? old.track
             new.military = new.military || old.military
+            new.category = new.category ?? old.category
+            new.year = new.year ?? old.year
+            new.verticalRate = new.verticalRate ?? old.verticalRate
             new.squawk = new.squawk ?? old.squawk
             new.emergencyField = new.alert != nil ? new.emergencyField : old.alert != nil ? old.emergencyField : new.emergencyField
             old = new
