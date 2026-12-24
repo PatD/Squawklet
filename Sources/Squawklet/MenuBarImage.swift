@@ -6,7 +6,6 @@ enum MenuBarImage {
     enum Content: Equatable {
         case setup, quiet, offline
         case emergency(String)
-        case station(String, more: Int)
         case plane(String, second: String?, more: Int, heading: Double, small: Bool)
 
         /// Headings in 15° steps, so the item isn't redrawn for every wobble.
@@ -30,15 +29,11 @@ enum MenuBarImage {
             width += 4 + ceil(s.size().width)
         }
 
-        var trouble = false, orbiting = false
+        var trouble = false
         switch content {
         case let .emergency(code):
             trouble = true
             centered(text("! " + code, 13, .bold))
-        case let .station(name, more):
-            orbiting = true
-            centered(text(name, 13, .semibold))
-            if more > 0 { centered(text("+\(more)", 10, .semibold, 0.75)) }
         case .setup: centered(text("Set up", 13, .medium))
         case .quiet: alpha = 0.55
         case .offline: alpha = 0.55; struck = true
@@ -70,7 +65,7 @@ enum MenuBarImage {
             cg.translateBy(x: 0, y: height)
             cg.scaleBy(x: 1, y: -1)
             cg.setFillColor(ink.cgColor)
-            cg.addPath((orbiting ? PlaneShape.station(at: CGPoint(x: 9, y: 9), scale: 1) : PlaneShape.path(small: small, heading: heading, at: CGPoint(x: 9, y: 9), scale: 0.88)).cgPath)
+            cg.addPath(PlaneShape.path(small: small, heading: heading, at: CGPoint(x: 9, y: 9), scale: 0.88).cgPath)
             cg.fillPath()
             if struck {
                 cg.setStrokeColor(NSColor.black.cgColor)

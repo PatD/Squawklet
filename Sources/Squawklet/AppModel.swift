@@ -330,16 +330,11 @@ final class AppModel: NSObject, ObservableObject {
         }
         if legs.count > 500 { legs.removeAll() }
 
-        // Trouble first, then a station you can see, then the plane highest up.
+        // Trouble first, then the plane highest up. The menu bar is for planes only.
         if let trouble = sky.emergencies.first, let alert = trouble.aircraft.alert {
             let name = flight(trouble)
             show(.emergency(name.isAirline ? name.number : name.code))
             menuBarDescription = "Squawklet: \(alert.title), \(name.title), \(Int(trouble.miles.rounded())) miles away"
-            return
-        }
-        if let seen = stationsAbove.first(where: { $0.point.visible }) {
-            show(.station(seen.station.name, more: sky.overhead.count))
-            menuBarDescription = "Squawklet: \(seen.station.name) is visible now"
             return
         }
 
@@ -365,7 +360,7 @@ final class AppModel: NSObject, ObservableObject {
         case .setup: menuBarDescription = "Squawklet: set your location"
         case .quiet: menuBarDescription = "Squawklet: no planes"
         case .offline: menuBarDescription = "Squawklet: no flight data"
-        case .plane, .emergency, .station: break
+        case .plane, .emergency: break
         }
         guard content != label else { return }
         label = content

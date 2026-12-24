@@ -56,7 +56,7 @@ Every plane that comes within your overhead distance, and every space station pa
 
 ## Emergencies and space stations
 
-A plane within 50 miles broadcasting a distress code (7700, 7600, 7500) turns the menu bar item red. Stray codes do happen, so treat it as a flag, not news. A station takes over the menu bar only while you could see it: more than 10° up, lit by the sun, under a dark sky.
+A plane within 50 miles broadcasting a distress code (7700, 7600, 7500) turns the menu bar item red. Stray codes do happen, so treat it as a flag, not news. Space stations show on the radar and in the panel, never in the menu bar, which is for planes.
 
 ## When services are down
 

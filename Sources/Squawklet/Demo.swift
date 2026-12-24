@@ -74,7 +74,7 @@ enum Snapshot {
         save(Welcome(model: model).frame(width: 340).foregroundStyle(Phosphor.bright).background(Phosphor.screen), "welcome")
         let items: [MenuBarImage.Content] = [
             .setup, .quiet, .plane("DL", second: nil, more: 0, heading: 285, small: false), .plane("DL", second: nil, more: 2, heading: 285, small: false),
-            .plane("C172", second: nil, more: 0, heading: 180, small: true), .station("ISS", more: 2), .emergency("AA2437"), .plane("DL1432", second: "ATL›DEN", more: 0, heading: 285, small: false), .offline]
+            .plane("C172", second: nil, more: 0, heading: 180, small: true), .emergency("AA2437"), .plane("DL1432", second: "ATL›DEN", more: 0, heading: 285, small: false), .offline]
         save(HStack(spacing: 18) { ForEach(items.indices, id: \.self) { Image(nsImage: MenuBarImage.draw(items[$0])).renderingMode(.template) } }
             .foregroundStyle(.white).padding(.horizontal, 14).frame(height: 32).background(.black), "menubar")
     }
