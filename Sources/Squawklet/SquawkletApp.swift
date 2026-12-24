@@ -18,7 +18,7 @@ struct SquawkletApp: App {
         MenuBarExtra {
             PanelView(model: model)
         } label: {
-            Image(nsImage: model.menuBarImage).accessibilityLabel(model.menuBarDescription)
+            MenuLabel(model: model)
         }
         .menuBarExtraStyle(.window)
 
@@ -26,5 +26,20 @@ struct SquawkletApp: App {
 
         Window("Choose Location", id: "map") { MapPicker(model: model) }
             .windowResizability(.contentSize)
+
+        Window("Squawklet Radar", id: "radar") { RadarWindow(model: model) }
+            .windowResizability(.contentMinSize)
+            .defaultSize(width: 680, height: 580)
+    }
+}
+
+/// The menu bar item. It's always there, so it's where the keyboard shortcut learns how to open a window.
+struct MenuLabel: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image(nsImage: model.menuBarImage).accessibilityLabel(model.menuBarDescription)
+            .onAppear { HotKey.shared.action = { NSApp.activate(); openWindow(id: "radar") } }
     }
 }

@@ -44,13 +44,30 @@ final class AppModel: NSObject, ObservableObject {
     @Published private(set) var logProblem: LogFile.Problem?
 
     @Published var radius: Double { didSet { defaults.set(radius, forKey: "radius"); refresh() } }
+    /// Miles the radar shows; nil follows the overhead distance.
+    @Published var zoom: Double? { didSet { if let zoom { defaults.set(zoom, forKey: "zoom") } else { defaults.removeObject(forKey: "zoom") } } }
+    /// The compass direction at the top of the radar.
+    @Published var up: Double { didSet { defaults.set(up, forKey: "up") } }
+    @Published var theme: ColorTheme { didSet { Phosphor.theme = theme; defaults.set(theme.rawValue, forKey: "theme") } }
+    @Published var ping: Bool { didSet { defaults.set(ping, forKey: "ping"); if ping { sound?.play() } } }
+    @Published var shortcut: Bool { didSet { defaults.set(shortcut, forKey: "shortcut"); HotKey.shared.set(shortcut) } }
+    @Published var mapOn: Bool {
+        didSet {
+            defaults.set(mapOn, forKey: "mapOn")
+            mapRetry = .distantPast
+            loadMap()
+        }
+    }
+    @Published private(set) var mapShapes: MapShapes?
+    @Published private(set) var mapFailed = false
+    @Published private(set) var history = History()
     @Published var style: MenuBarStyle { didSet { defaults.set(style.rawValue, forKey: "style"); refresh() } }
     @Published var receiverOn: Bool { didSet { defaults.set(receiverOn, forKey: "receiverOn"); resetReceiver() } }
     @Published var receiverAddress: String { didSet { defaults.set(receiverAddress, forKey: "receiverAddress"); resetReceiver() } }
     @Published var logging: Bool {
         didSet {
             defaults.set(logging, forKey: "logging")
-            if !logging { closeLog() }
+            if !logging { log.add(finishAll()); logProblem = log.problem }
         }
     }
     @Published var logPath: String {
@@ -59,9 +76,12 @@ final class AppModel: NSObject, ObservableObject {
             log.url = URL(fileURLWithPath: logPath)
             log.flush()
             logProblem = log.problem
+            loadHistory()
         }
     }
     static let defaultLogPath = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Squawklet/sky-logbook.csv").path
+
+    private var listening = false
 
     /// Recent positions of each plane, for the radar's trails.
     private(set) var trails: [String: [Coordinate]] = [:]
@@ -75,7 +95,7 @@ final class AppModel: NSObject, ObservableObject {
 
     let lookup: Lookup?
     let demo: Bool
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private let locator = CLLocationManager()
     private let internet = HTTPFetcher()
     /// A receiver on the home network answers at once or not at all.
@@ -89,11 +109,22 @@ final class AppModel: NSObject, ObservableObject {
     private var legs: [String: Leg] = [:]
     private var locationTries = 0
     private var demoPlanes: [Aircraft] = []
+    private var heights = HeightHistory()
+    private let mapStore = MapStore()
+    private var mapCenter: Coordinate?
+    private var mapLoading = false
+    private var mapRetry = Date.distantPast
+    private let sound = NSSound(data: Ping.wav())
+    private var openWindows: Set<String> = []
     private var label = MenuBarImage.Content.setup
     private var loop: Task<Void, Never>?
 
     init(demo: Bool = false) {
         self.demo = demo
+        // Made-up mode gets settings of its own, so it can't change the real ones.
+        let scratch = "io.github.squawklet.demo"
+        if demo { UserDefaults.standard.removePersistentDomain(forName: scratch) }
+        defaults = demo ? UserDefaults(suiteName: scratch) ?? .standard : .standard
         lookup = Self.dataFolder.flatMap { try? Lookup(folder: $0) }
         radius = defaults.object(forKey: "radius") as? Double ?? 10
         style = MenuBarStyle(rawValue: defaults.string(forKey: "style") ?? "") ?? .code
@@ -103,11 +134,21 @@ final class AppModel: NSObject, ObservableObject {
         let path = defaults.string(forKey: "logPath") ?? Self.defaultLogPath
         logPath = path
         log = LogFile(url: URL(fileURLWithPath: path))
+        zoom = defaults.object(forKey: "zoom") as? Double
+        up = defaults.double(forKey: "up")
+        let colors = ColorTheme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .green
+        theme = colors
+        Phosphor.theme = colors
+        ping = defaults.bool(forKey: "ping")
+        shortcut = defaults.object(forKey: "shortcut") as? Bool ?? true
+        mapOn = defaults.bool(forKey: "mapOn")
         if let data = defaults.data(forKey: "stations"), let saved = try? JSONDecoder().decode([Station: StationTracker.Saved].self, from: data) {
             stations = StationTracker(saved: saved)
         }
         super.init()
         if demo { startDemo(); return }
+        HotKey.shared.set(shortcut)
+        loadHistory()
         if let lat = defaults.object(forKey: "lat") as? Double, let lon = defaults.object(forKey: "lon") as? Double {
             home = Coordinate(lat, lon)
             locationState = .ready
@@ -152,8 +193,20 @@ final class AppModel: NSObject, ObservableObject {
 
     /// Writes out visits still under way, before quitting or sleeping.
     @objc private func closeLog() {
-        log.add(visits.closeAll(at: Date()))
+        let done = finishAll()
+        guard logging else { return }
+        log.add(done)
         logProblem = log.problem
+    }
+
+    private func finishAll() -> [LogEntry] {
+        let done = visits.closeAll(at: Date())
+        history.add(done)
+        return done
+    }
+
+    private func loadHistory() {
+        history = History(csv: (try? String(contentsOfFile: logPath, encoding: .utf8)) ?? "")
     }
 
     @objc private func woke() {
@@ -186,6 +239,7 @@ final class AppModel: NSObject, ObservableObject {
         feeds.setPlace(place, at: Date())
         home = place
         locationState = .ready
+        if let shapes = mapCenter, Geo.miles(shapes, place) > 1 { mapCenter = nil; mapShapes = nil; mapRetry = .distantPast }
         tick()
     }
 
@@ -197,6 +251,7 @@ final class AppModel: NSObject, ObservableObject {
         guard !demo, home != nil else { return }
         feeds.isOpen = isOpen
         feeds.isBusy = !sky.overhead.isEmpty || !sky.approaching.isEmpty
+        loadMap()
         for station in stations.due(at: now) {
             Task {
                 guard let reply = await internet.text(station.elementsURL), stations.accept(reply, for: station, at: Date()) else { return }
@@ -220,13 +275,15 @@ final class AppModel: NSObject, ObservableObject {
 
     private func remember(_ planes: [Aircraft]) {
         guard let home else { return }
-        for plane in planes where Geo.miles(home, plane.position) < radius + 15 {
+        heights.record(planes.filter { Geo.miles(home, $0.position) <= Sky.searchMiles })
+        for plane in planes where Geo.miles(home, plane.position) < max(radius + 15, scale) {
             var trail = trails[plane.hex] ?? []
             if trail.last.map({ Geo.miles($0, plane.position) > 0.3 }) ?? true { trail.append(plane.position) }
             trails[plane.hex] = trail.suffix(40)
         }
         let known = Set((demo ? demoPlanes : feeds.planes).map(\.hex))
         trails = trails.filter { known.contains($0.key) }
+        heights.keep(only: known)
     }
 
     private func refresh() {
@@ -246,7 +303,10 @@ final class AppModel: NSObject, ObservableObject {
         }
         passed.removeAll { here.contains($0.id) }
         passed = Array(passed.prefix(2))
-        if let selected, !here.contains(selected) { self.selected = nil }
+        if let selected, !sky.nearby.contains(where: { $0.id == selected }) { self.selected = nil }
+        // A plane that has just come overhead; not the ones already there when we started looking.
+        if ping, !demo, listening, !here.subtracting(before.map(\.id)).isEmpty { sound?.play() }
+        listening = !demo && updatedAt != nil
         if !demo {
             updateStations(home, at: time)
             record(at: time)
@@ -303,10 +363,11 @@ final class AppModel: NSObject, ObservableObject {
     }
 
     private func record(at time: Date) {
-        guard logging else { return }
         for contact in sky.overhead { visits.saw(contact, flight: flight(contact), leg: leg(contact), at: time) }
         for pass in stations.passes where pass.start <= time && time <= pass.end { visits.saw(pass, at: time) }
         let done = visits.finished(at: time)
+        if !done.isEmpty { history.add(done) }
+        guard logging else { return }
         if !done.isEmpty { log.add(done) }
         // A file that couldn't be written is tried again every half minute.
         else if !log.waiting.isEmpty, Int(time.timeIntervalSince1970) % 30 < 3 { log.flush() }
@@ -345,7 +406,82 @@ final class AppModel: NSObject, ObservableObject {
         return found
     }
 
-    var chosen: Contact? { sky.overhead.first { $0.id == selected } ?? sky.overhead.first }
+    var chosen: Contact? { sky.nearby.first { $0.id == selected } ?? sky.overhead.first }
+
+    // MARK: Radar
+
+    var scale: Double { zoom ?? radius }
+
+    func zoomBy(_ factor: Double) { zoom = Zoom.apply(scale, factor: factor) }
+
+    /// What the radar draws: everything within its range, and everything overhead.
+    var onScope: [Contact] {
+        let here = Set(sky.overhead.map(\.id))
+        return sky.overhead + sky.nearby.filter { !here.contains($0.id) && $0.miles <= scale }
+    }
+
+    func step(_ by: Int) {
+        let list = onScope
+        guard !list.isEmpty else { return }
+        let at = list.firstIndex { $0.id == chosen?.id } ?? (by > 0 ? -1 : 0)
+        selected = list[(at + by + list.count) % list.count].id
+    }
+
+    /// The panel and the radar window each say when they're on screen.
+    func window(_ name: String, visible: Bool) {
+        if visible { openWindows.insert(name) } else { openWindows.remove(name) }
+        isOpen = !openWindows.isEmpty
+    }
+
+    private func loadMap() {
+        guard mapOn, !demo, let home, mapShapes == nil, !mapLoading, Date() >= mapRetry else { return }
+        if let saved = mapStore.saved(for: home) {
+            mapShapes = MapShapes(saved, home: home)
+            mapCenter = home
+            return
+        }
+        mapLoading = true
+        Task {
+            let map = await mapStore.fetch(for: home)
+            mapLoading = false
+            mapFailed = map == nil
+            // The service is shared and free, so a failure waits a while.
+            if let map { mapShapes = MapShapes(map, home: home); mapCenter = home }
+            else { mapRetry = Date().addingTimeInterval(600) }
+        }
+    }
+
+    // MARK: Details
+
+    func climb(_ contact: Contact) -> [Double] { heights.feet(contact.id) }
+
+    func seen(_ contact: Contact) -> History.Seen {
+        let name = flight(contact)
+        return history.seen(hex: contact.aircraft.hex, flight: name.isAirline ? name.number : nil)
+    }
+
+    var today: History.Day {
+        guard let home else { return History.Day() }
+        return history.day(now, open: visits.current, home: home) { lookup?.airport(code: $0) }
+    }
+
+    /// Made-up past visits and map, for snapshots.
+    func showDemoHistory() {
+        guard let home else { return }
+        var past: [LogEntry] = []
+        for i in 0..<3 {
+            var e = LogEntry(firstSeen: now.addingTimeInterval(Double(-i) * 90_000 - 600), lastSeen: now)
+            e.flight = "AA2437"; e.hex = "d1"; e.from = "ORD"; e.altitudeFeet = 36000
+            past.append(e)
+        }
+        history = History(past)
+        var map = MapData()
+        map.lines = [MapData.Line(isRunway: false, points: [Geo.move(home, bearing: 250, miles: 14), home, Geo.move(home, bearing: 80, miles: 14)]),
+                     MapData.Line(isRunway: true, points: [Geo.move(home, bearing: 140, miles: 6), Geo.move(home, bearing: 150, miles: 7)])]
+        map.towns = [MapData.Town(name: "Lindsborg", position: Geo.move(home, bearing: 30, miles: 7), isCity: false)]
+        mapShapes = MapShapes(map, home: home)
+        mapOn = true
+    }
 
     // MARK: Made-up planes, for trying the look without a location (--demo)
 

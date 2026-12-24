@@ -5,7 +5,10 @@ import SwiftUI
 struct PanelView: View {
     @ObservedObject var model: AppModel
     var previewing = false
+    var previewingToday = false
     @ViewState private var visible = false
+    @ViewState private var showToday = false
+    @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -13,7 +16,7 @@ struct PanelView: View {
             if model.home == nil {
                 Welcome(model: model)
             } else {
-                RadarView(model: model, running: visible)
+                RadarView(model: model, running: visible, popOut: previewing ? nil : { NSApp.activate(); openWindow(id: "radar") })
                     .scaleEffect(y: visible || previewing || reduceMotion ? 1 : 0.01)
                     .animation(reduceMotion || previewing ? nil : .easeOut(duration: 0.28), value: visible)
                     .padding(.top, 8)
@@ -21,6 +24,7 @@ struct PanelView: View {
                 if let contact = model.chosen { details(contact) } else { quiet }
                 if Santa.isAbout(on: Date()) { santaLine }
                 stationLine
+                if showToday || previewingToday { TodayCard(model: model) }
                 footer
             }
         }
@@ -28,7 +32,9 @@ struct PanelView: View {
         .foregroundStyle(Phosphor.bright)
         .background(Phosphor.screen)
         .environment(\.colorScheme, .dark)
-        .background(WindowWatcher { visible = $0; model.isOpen = $0 })
+        .background(WindowWatcher { visible = $0; model.window("panel", visible: $0) })
+        // Colours are read all over, so a new theme redraws everything.
+        .id(model.theme)
     }
 
     // MARK: Trouble, and things in orbit
@@ -105,12 +111,16 @@ struct PanelView: View {
                     .font(.system(size: 13)).foregroundStyle(Phosphor.soft).frame(height: 40)
             }
             HStack(alignment: .top) {
-                Reading("Altitude", contact.aircraft.altitudeFeet.map { $0.formatted(.number.precision(.fractionLength(0)).rounded(increment: 100)) + " ft" })
+                VStack(alignment: .leading, spacing: 3) {
+                    Reading("Altitude", altitude(contact.aircraft))
+                    ClimbGraph(feet: model.climb(contact))
+                }
                 Spacer()
                 Reading("Speed", contact.aircraft.speedMph.map { "\(Int($0.rounded())) mph" })
                 Spacer()
                 Reading("Where to look", Geo.compass(contact.bearing) + (contact.elevation.map { ", \(Int(max(0, $0).rounded()))° up" } ?? ""))
             }
+            extras(contact)
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
 
@@ -120,6 +130,61 @@ struct PanelView: View {
         } else if !others.isEmpty {
             rows(others)
         }
+    }
+
+    private func altitude(_ plane: Aircraft) -> String? {
+        guard let feet = plane.altitudeFeet else { return nil }
+        let arrow = ["↓ ", "", "↑ "][HeightHistory.trend(plane.verticalRate) + 1]
+        return arrow + feet.formatted(.number.precision(.fractionLength(0)).rounded(increment: 100)) + " ft"
+    }
+
+    private func facts(_ plane: Aircraft) -> String {
+        var parts: [String] = []
+        if let year = plane.year {
+            let age = Calendar.current.component(.year, from: model.now) - year
+            parts.append("Built \(year)" + (age > 0 ? ", \(age) yr old" : ""))
+        }
+        if let facts = TypeFacts.of(plane.type) {
+            parts.append(facts.seats.contains(" ") ? "carries \(facts.seats)" : "\(facts.seats) seats")
+            parts.append("\(facts.lengthFeet) ft long, \(facts.inBuses)")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func seenText(_ contact: Contact) -> String? {
+        let seen = model.seen(contact)
+        if seen.times == 0 { return model.logging && contact.miles <= model.radius ? "First time over your house" : nil }
+        guard let last = seen.last else { return nil }
+        let calendar = Calendar.current
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: calendar.startOfDay(for: model.now)).day ?? 0
+        let when = days <= 0 ? "earlier today" : days == 1 ? "yesterday"
+            : days < 7 ? "on " + last.formatted(.dateTime.weekday(.wide)) : "on " + last.formatted(.dateTime.month().day())
+        return "\(seen.ordinal) time over your house · last \(when)"
+    }
+
+    @ViewBuilder private func extras(_ contact: Contact) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let text = seenText(contact) { Text(text).foregroundStyle(Phosphor.bright) }
+            let about = facts(contact.aircraft)
+            if !about.isEmpty { Text(about).fixedSize(horizontal: false, vertical: true) }
+            HStack(spacing: 14) {
+                Button("Track on adsb.fi ↗") {
+                    if let url = URL(string: "https://globe.adsb.fi/?icao=\(contact.aircraft.hex)") { NSWorkspace.shared.open(url) }
+                }
+                Button("Copy radar picture") { copyPicture() }
+            }
+            .buttonStyle(.plain).underline().padding(.top, 2)
+        }
+        .font(.system(size: 11)).foregroundStyle(Phosphor.soft)
+    }
+
+    private func copyPicture() {
+        let renderer = ImageRenderer(content: RadarView(model: model, running: false, picture: true)
+            .background(Phosphor.screen).environment(\.colorScheme, .dark))
+        renderer.scale = 3
+        guard let image = renderer.nsImage else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([image])
     }
 
     private func rows(_ contacts: [Contact]) -> some View {
@@ -211,6 +276,9 @@ struct PanelView: View {
                 }
             }
             Spacer()
+            Button("Today") { showToday.toggle() }
+                .buttonStyle(.plain).font(.system(size: 11, weight: .semibold))
+                .padding(.horizontal, 8).frame(height: 22).background(Phosphor.tile, in: Capsule())
             OptionsButton(model: model, previewing: previewing)
         }
         .font(.system(size: 11).monospacedDigit())
@@ -236,6 +304,7 @@ struct OptionsButton: View {
                 Button("Settings…") { NSApp.activate(); openSettings() }
                 Button("Choose Location…") { NSApp.activate(); openWindow(id: "map") }
                 Button("Show Sky Logbook") { model.showLogbook() }
+                Button("Radar Window") { NSApp.activate(); openWindow(id: "radar") }
                 Divider()
                 Button("Quit Squawklet") { NSApp.terminate(nil) }
             } label: {
@@ -316,7 +385,7 @@ struct RouteLine: View {
                     Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: g.size.width, y: y)) }
                         .stroke(Phosphor.green.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
                     Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: max(0, x - 11), y: y)) }.stroke(Phosphor.green, lineWidth: 2)
-                    PlaneShape.path(small: false, heading: 90, at: CGPoint(x: x, y: y), scale: 0.85).fill(Phosphor.amber)
+                    PlaneShape.path(small: false, heading: 90, at: CGPoint(x: x, y: y), scale: 0.85).fill(Phosphor.pick)
                 }
                 .frame(height: 20)
                 Text(timeLeft).font(.system(size: 11)).foregroundStyle(Phosphor.soft).lineLimit(1).fixedSize()
@@ -391,24 +460,85 @@ struct Welcome: View {
     }
 }
 
+/// A little graph of the heights we've watched a plane at.
+struct ClimbGraph: View {
+    var feet: [Double]
+
+    var body: some View {
+        Canvas { context, size in
+            guard feet.count > 1, let low = feet.min(), let high = feet.max() else { return }
+            // At least 1,000 feet top to bottom, so level flight looks level.
+            let span = max(high - low, 1000), base = (high + low - span) / 2
+            var path = Path()
+            path.addLines(feet.enumerated().map { i, f in
+                CGPoint(x: size.width * CGFloat(i) / CGFloat(feet.count - 1), y: size.height - 1 - (size.height - 2) * CGFloat((f - base) / span))
+            })
+            context.stroke(path, with: .color(Phosphor.green), lineWidth: 1.2)
+        }
+        .frame(width: 70, height: 16)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Today in the sky, from the logbook and what's up there now.
+struct TodayCard: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        let day = model.today
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                Reading("Planes today", "\(day.planes)")
+                Spacer()
+                Reading("Busiest hour", day.busiestHour.map { "\(hour($0)) · \(day.busiestCount)" } ?? "None yet")
+            }
+            Reading("Highest", day.highest.map { "\(name($0)) · \(Int($0.altitudeFeet ?? 0).formatted()) ft" } ?? "None yet")
+            Reading("Came from farthest", day.farthest.map { "\(name($0.entry)) · \($0.entry.from), \(Int($0.miles).formatted()) mi" } ?? "No routes yet")
+        }
+        .lineLimit(1).minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .overlay(alignment: .top) { Phosphor.line.frame(height: 1) }
+    }
+
+    private func name(_ e: LogEntry) -> String {
+        [e.flight, e.callsign, e.registration, e.hex].first { !$0.isEmpty } ?? "Unknown"
+    }
+
+    private func hour(_ h: Int) -> String {
+        Calendar.current.date(bySettingHour: h, minute: 0, second: 0, of: model.now)?.formatted(.dateTime.hour()) ?? "\(h):00"
+    }
+}
+
 /// Tells us when the panel's window is really on screen, so nothing animates while it's closed.
 struct WindowWatcher: NSViewRepresentable {
+    var found: (NSWindow?) -> Void = { _ in }
     var changed: (Bool) -> Void
 
-    func makeNSView(context: Context) -> Watcher { Watcher(changed) }
+    func makeNSView(context: Context) -> Watcher { Watcher(found, changed) }
     func updateNSView(_ view: Watcher, context: Context) {}
 
     final class Watcher: NSView {
+        private let found: (NSWindow?) -> Void
         private let changed: (Bool) -> Void
-        init(_ changed: @escaping (Bool) -> Void) { self.changed = changed; super.init(frame: .zero) }
+        init(_ found: @escaping (NSWindow?) -> Void, _ changed: @escaping (Bool) -> Void) {
+            self.found = found; self.changed = changed; super.init(frame: .zero)
+        }
         required init?(coder: NSCoder) { nil }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             NotificationCenter.default.removeObserver(self)
+            let window = self.window
+            DispatchQueue.main.async { [found] in found(window) }
             guard let window else { changed(false); return }
             NotificationCenter.default.addObserver(self, selector: #selector(check), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(closed), name: NSWindow.willCloseNotification, object: window)
             check()
+        }
+
+        @objc private func closed() {
+            DispatchQueue.main.async { [changed] in changed(false) }
         }
 
         @objc private func check() {

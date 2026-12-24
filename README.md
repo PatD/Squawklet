@@ -6,6 +6,18 @@
 
 It also tells you when you can see the **International Space Station** or China's **Tiangong**, turns red if a plane nearby declares an **emergency**, and keeps a **logbook** of everything that flies over.
 
+## On the radar
+
+- **Zoom** out to 50 miles by scrolling, pinching or the magnifier buttons, to see what's coming your way.
+- **Turn it** to match the view from your window: drag around the radar, or set it in Settings.
+- **Map lines** (off until you turn them on) show roads, runways and town names faintly under the planes.
+- Helicopters, military planes, jumbos and gliders each have their own **shape**.
+- **Pop it out** into its own window for a second screen or full screen. Arrow keys step through the planes, and ⌃⌥S opens the window from anywhere.
+- Green, amber, blue or white **colors**, and an optional **ping** when a plane arrives.
+- On December 24, watch for a certain sleigh.
+
+Click a plane for whether it's climbing, how old and how big it is, and how often you've seen it. **Today** shows the day's count, the highest, the farthest traveled and the busiest hour.
+
 Free, with no account to make. Works on macOS 14 (Sonoma) or later.
 
 ## Install
@@ -32,6 +44,8 @@ Steps 4 and 5 happen only the first time. They appear because this free app isn'
 - **Live positions:** [adsb.fi](https://adsb.fi), with [adsb.lol](https://adsb.lol) (ODbL) as a backup. Both rely on volunteers' receivers, so low planes can be missed in remote areas. adsb.fi's data is for personal, non-commercial use.
 - **Routes, airlines and airports:** [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data) (CC0), included in the app. Flight numbers get reused, so a route is only shown when it fits where the plane is and which way it's heading.
 - **A receiver at home (optional):** in Settings, enter the address of anything that serves `aircraft.json`, such as readsb, tar1090, ultrafeeder or PiAware.
+- **Map lines (optional):** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), from the Overpass service, fetched about once a month.
+- **Aircraft details:** year built comes with the live data; seats and sizes are typical published figures for common types, included in the app.
 - **Space station orbits:** [CelesTrak](https://celestrak.org), fetched twice a day and saved, so predictions keep working offline for several days.
 
 ## Sky logbook
@@ -50,7 +64,7 @@ A plane within 50 miles broadcasting a distress code (7700, 7600, 7500) turns th
 
 ## Privacy
 
-Your exact location stays on your Mac. The app sends a position rounded to about a mile to the flight data service. There are no analytics.
+Your exact location stays on your Mac. The app sends a position rounded to about a mile to the flight data service, and, only if you turn map lines on, to OpenStreetMap's Overpass service. A copied radar picture leaves the map out. There are no analytics.
 
 ## For developers
 

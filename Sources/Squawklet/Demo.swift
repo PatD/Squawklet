@@ -49,6 +49,18 @@ enum Snapshot {
         model.selected = "d3"
         save(PanelView(model: model, previewing: true), "private")
         model.selected = nil
+        model.showDemoHistory()
+        model.zoom = 15
+        model.up = 30
+        model.setPlanes(planes); model.setTrails(Demo.trails(planes))
+        save(PanelView(model: model, previewing: true, previewingToday: true), "map-and-today")
+        save(RadarWindow(model: model, previewing: true).frame(width: 680, height: 580), "radar-window")
+        model.theme = .amber
+        save(PanelView(model: model, previewing: true), "amber")
+        model.theme = .green
+        model.mapOn = false
+        model.zoom = nil
+        model.up = 0
         model.setPlanes([planes[3]])
         save(PanelView(model: model, previewing: true), "quiet")
         model.showDown(.noNetwork)

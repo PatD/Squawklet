@@ -22,6 +22,24 @@ struct SettingsView: View {
                     if actual != on { atLogin = actual }
                 }
             }
+            Section {
+                Picker("Colors", selection: $model.theme) { ForEach(ColorTheme.allCases) { Text($0.title).tag($0) } }
+                LabeledContent("Radar faces") {
+                    Slider(value: $model.up, in: 0...345, step: 15).frame(width: 150)
+                    Text(Geo.compass(model.up)).monospacedDigit().frame(width: 60, alignment: .trailing)
+                }
+                Toggle("Map lines (roads, runways and towns)", isOn: $model.mapOn)
+                if model.mapOn, model.mapShapes == nil {
+                    Text(model.mapFailed ? "The map couldn’t be loaded. Trying again in a few minutes." : "Loading the map…").foregroundStyle(.secondary)
+                }
+                Toggle("Ping when a plane arrives overhead", isOn: $model.ping)
+                Toggle("⌃⌥S opens the radar window", isOn: $model.shortcut)
+            } header: {
+                Text("Radar")
+            } footer: {
+                Text("Map lines send your position, rounded to about a mile, to OpenStreetMap’s Overpass service, about once a month. On the radar, scroll or pinch to zoom, drag to turn it, and use the arrow keys to step through planes.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Location") {
                 LabeledContent(model.home == nil ? "Not set" : "Set") {
                     Button("Use My Location") { model.useMyLocation() }
@@ -59,13 +77,12 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Text("Live positions from [adsb.fi](https://adsb.fi) and [adsb.lol](https://adsb.lol). Routes and airlines from [Virtual Radar Server](https://github.com/vradarserver/standing-data). Space station orbits from [CelesTrak](https://celestrak.org).")
+                Text("Live positions from [adsb.fi](https://adsb.fi) and [adsb.lol](https://adsb.lol). Routes and airlines from [Virtual Radar Server](https://github.com/vradarserver/standing-data). Space station orbits from [CelesTrak](https://celestrak.org). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 460, height: 640)
     }
 
     private func chooseLog() {
