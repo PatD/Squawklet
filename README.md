@@ -17,6 +17,8 @@ It also tells you when you can see the **International Space Station** or China'
 - Green, amber, blue or white **colors**, and an optional **ping** when a plane arrives.
 - On December 24, watch for a certain sleigh.
 
+Click empty sky, the ✕ or Escape to let a plane go.
+
 Click a plane for whether it's climbing, how old and how big it is, and how often you've seen it. **Today** shows the day's count, the highest, the farthest traveled and the busiest hour.
 
 Free, with no account to make. Works on macOS 14 (Sonoma) or later.

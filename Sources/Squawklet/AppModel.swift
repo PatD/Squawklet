@@ -432,6 +432,14 @@ final class AppModel: NSObject, ObservableObject {
         return sky.overhead + sky.nearby.filter { !here.contains($0.id) && $0.miles <= scale }
     }
 
+    /// Goes back to showing whatever's highest overhead. False if nothing was chosen.
+    @discardableResult
+    func clearSelection() -> Bool {
+        guard selected != nil else { return false }
+        selected = nil
+        return true
+    }
+
     func step(_ by: Int) {
         let list = onScope
         guard !list.isEmpty else { return }

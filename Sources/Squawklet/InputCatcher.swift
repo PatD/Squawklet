@@ -5,13 +5,15 @@ import SwiftUI
 struct InputCatcher: NSViewRepresentable {
     var zoom: (Double) -> Void
     var step: (Int) -> Void
+    var clear: () -> Bool
 
     func makeNSView(context: Context) -> Catcher { Catcher() }
-    func updateNSView(_ view: Catcher, context: Context) { view.zoom = zoom; view.step = step }
+    func updateNSView(_ view: Catcher, context: Context) { view.zoom = zoom; view.step = step; view.clear = clear }
 
     final class Catcher: NSView {
         var zoom: (Double) -> Void = { _ in }
         var step: (Int) -> Void = { _ in }
+        var clear: () -> Bool = { false }
         private var monitor: Any?
 
         // Clicks go straight through to the radar.
@@ -39,6 +41,8 @@ struct InputCatcher: NSViewRepresentable {
             switch event.keyCode {
             case 123, 126: step(-1)
             case 124, 125: step(1)
+            // Escape lets go of a chosen plane; with none chosen it closes the panel as usual.
+            case 53: return clear()
             default:
                 switch event.charactersIgnoringModifiers {
                 case "+", "=": zoom(1.25)

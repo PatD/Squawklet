@@ -99,8 +99,16 @@ struct PanelView: View {
                         .font(.system(size: 12)).foregroundStyle(Phosphor.soft)
                 }
                 .lineLimit(1)
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                if model.selected != nil {
+                    Button { model.clearSelection() } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Phosphor.soft)
+                            .frame(width: 22, height: 22).background(Phosphor.tile, in: Circle())
+                    }
+                    .buttonStyle(.plain).help("Deselect this plane").accessibilityLabel("Deselect this plane")
+                }
             }
-            .accessibilityElement(children: .combine)
             if let leg = model.leg(contact) {
                 RouteLine(leg: leg, contact: contact)
             } else {

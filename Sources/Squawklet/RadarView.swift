@@ -46,7 +46,7 @@ struct RadarView: View {
                 model.zoom = Zoom.apply(start, factor: Double(pinch.magnification))
             }
             .onEnded { _ in pinchStart = nil })
-        .background { if !picture, !model.drawingSnapshot { InputCatcher(zoom: { model.zoomBy($0) }, step: { model.step($0) }) } }
+        .background { if !picture, !model.drawingSnapshot { InputCatcher(zoom: { model.zoomBy($0) }, step: { model.step($0) }, clear: { model.clearSelection() }) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Radar: \(model.sky.overhead.count) planes within \(Int(model.radius)) miles, showing \(Int(model.scale)) miles")
         .overlay { if !picture { controls } }
@@ -93,9 +93,11 @@ struct RadarView: View {
         }.min { $0.1 < $1.1 }
         if let near, near.1 < 26 { model.selected = near.0; return }
         // Otherwise a tap on an airport shows its name, and a tap elsewhere puts it away.
-        guard model.airportsOn else { return }
+        // A tap on empty sky lets go of the chosen plane, even one that's now off the scope.
+        guard model.airportsOn else { model.selected = nil; return }
         let field = model.airfields.compactMap { f in fieldSpot(f).map { (f.id, hypot($0.x - tap.x, $0.y - tap.y)) } }
             .min { $0.1 < $1.1 }
+        if (field?.1 ?? .infinity) >= 14 { model.selected = nil }
         model.chosenAirfield = field.flatMap { $0.1 < 14 && $0.0 != model.chosenAirfield ? $0.0 : nil }
     }
 
