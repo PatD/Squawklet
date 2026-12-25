@@ -14,6 +14,9 @@ struct RadarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var pinchStart: Double?
     @ViewState private var dragStart: Double?
+    /// Where the pointer is on the scope, and the button it's on, so each can say what it is.
+    @ViewState private var pointer: CGPoint?
+    @ViewState private var button: String?
     static let size = CGSize(width: 340, height: 244)
     private static let reach: CGFloat = 104
     private static let turn = 5.0
@@ -51,6 +54,92 @@ struct RadarView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Radar: \(model.sky.overhead.count) planes within \(Int(model.radius)) miles, showing \(Int(model.scale)) miles")
         .overlay { if picture == nil { controls } }
+        .onContinuousHover { phase in
+            if case .active(let at) = phase, picture == nil { pointer = CGPoint(x: at.x / magnify, y: at.y / magnify) } else { pointer = nil }
+        }
+        .overlay { hint }
+    }
+
+    // MARK: What's under the pointer
+
+    /// Our own labels, because system tooltips don't reliably appear in a menu bar panel.
+    @ViewBuilder private var hint: some View {
+        let width = Self.size.width * magnify, height = Self.size.height * magnify
+        if let button {
+            // Just inside the row of buttons it belongs to, on the same side.
+            label(button).padding(.horizontal, 8).padding(.vertical, 34)
+                .frame(width: width, height: height, alignment: Self.corner(button))
+        } else if let pointer, let found = thing(at: pointer) {
+            // Above the symbol, or below it near the top, and kept inside the sides.
+            let x = min(max(found.at.x * magnify, 110), width - 110)
+            let y = found.at.y < 50 ? found.at.y * magnify + 30 : found.at.y * magnify - 30
+            label(found.text).frame(width: 220).position(x: x, y: y).frame(width: width, height: height)
+        }
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .medium)).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Phosphor.bright)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Phosphor.screen.opacity(0.94), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Phosphor.green.opacity(0.5)))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private static func corner(_ button: String) -> Alignment {
+        if button.hasPrefix("Zoom") { return .bottomLeading }
+        return button.hasPrefix("Open") ? .topTrailing : .topLeading
+    }
+
+    /// The nearest symbol within reach of the pointer, and what to say about it.
+    private func thing(at p: CGPoint) -> (at: CGPoint, text: String)? {
+        guard let home = model.home else { return nil }
+        typealias Thing = (at: CGPoint, text: String, within: CGFloat)
+        var found: [Thing] = []
+        for contact in model.onScope {
+            let at = point(miles: min(contact.miles, model.scale), bearing: contact.bearing)
+            found.append((at, "\(model.flight(contact).title)\n\(Self.kind(contact.aircraft)) · \(Self.away(contact))", 14))
+        }
+        // Emergencies too far for the scope sit on its rim.
+        for contact in model.sky.emergencies where contact.miles > model.scale {
+            found.append((point(miles: model.scale, bearing: contact.bearing), "Emergency: \(model.flight(contact).title)\n\(Self.away(contact))", 14))
+        }
+        for next in model.sky.approaching.filter({ $0.contact.miles > model.scale }).prefix(3) {
+            found.append((point(miles: model.scale * 0.9, bearing: next.contact.bearing), "Heading your way: \(model.flight(next.contact).title)\n\(Self.away(next.contact))", 10))
+        }
+        for (station, sat) in model.stationsAbove {
+            found.append((point(miles: model.scale * (90 - sat.elevation) / 90, bearing: sat.bearing), "\(station.name) space station\n\(Int(sat.elevation.rounded()))° up", 12))
+        }
+        if model.airportsOn {
+            // The same thirty that are drawn.
+            let fields = model.airfields.lazy.compactMap { field in fieldSpot(field).map { (field, $0) } }.prefix(30)
+            for (field, at) in fields {
+                let miles = Geo.miles(home, field.position)
+                found.append((at, "\(field.name) (\(field.code))\n\(field.rank == 2 ? "Airfield" : "Airport") · \(String(format: "%.1f", miles)) mi \(Geo.compass(Geo.bearing(home, field.position)))", 9))
+            }
+        }
+        found.append((center, "You are here", 8))
+        // Planes come first in the list, so they win a tie with an airport underneath.
+        func gap(_ at: CGPoint) -> CGFloat { hypot(at.x - p.x, at.y - p.y) }
+        guard let nearest = found.filter({ gap($0.at) <= $0.within }).min(by: { gap($0.at) < gap($1.at) }) else { return nil }
+        return (nearest.at, nearest.text)
+    }
+
+    private static func away(_ contact: Contact) -> String {
+        String(format: "%.1f mi ", contact.miles) + Geo.compass(contact.bearing)
+    }
+
+    private static func kind(_ plane: Aircraft) -> String {
+        switch PlaneKind(plane) {
+        case .jet: return "Jet"
+        case .small: return "Small plane"
+        case .jumbo: return "Large jet"
+        case .helicopter: return "Helicopter"
+        case .military: return "Military"
+        case .glider: return "Glider"
+        }
     }
 
     private var controls: some View {
@@ -76,8 +165,15 @@ struct RadarView: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(on ? Phosphor.bright : Phosphor.soft)
                 .frame(width: 22, height: 22).background(Phosphor.tile, in: Circle())
+                .overlay { if button == name { Circle().stroke(Phosphor.bright, lineWidth: 1) } }
         }
-        .buttonStyle(.plain).help(name).accessibilityLabel(name)
+        .buttonStyle(.plain).accessibilityLabel(name)
+        .onHover { over in
+            if over { button = name } else if button == name { button = nil }
+        }
+        .onChange(of: name) { old, new in if button == old { button = new } }
+        // A button that goes away while hovered never says the pointer left.
+        .onDisappear { if button == name { button = nil } }
     }
 
     private var center: CGPoint { CGPoint(x: Self.size.width / 2, y: Self.size.height / 2) }
