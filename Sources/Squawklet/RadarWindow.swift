@@ -19,6 +19,9 @@ struct RadarWindow: View {
                     Text("Set your location from the menu bar first").foregroundStyle(Phosphor.soft)
                 } else if model.place.isPaused {
                     Text("Paused, because location is turned off. Click the plane in the menu bar.").foregroundStyle(Phosphor.soft)
+                } else if model.pause.isOn {
+                    Text(Resting.detail(model.pause)).foregroundStyle(Phosphor.soft)
+                    Button("Resume Updates") { model.resumeUpdates() }.padding(.top, 8)
                 } else {
                     RadarView(model: model, running: visible || previewing, magnify: magnify)
                 }
@@ -40,7 +43,9 @@ struct RadarWindow: View {
 
     private var caption: some View {
         HStack(spacing: 12) {
-            if let contact = model.chosen {
+            if model.pause.isOn {
+                Text("Updates paused").font(.system(size: 16, weight: .semibold))
+            } else if let contact = model.chosen {
                 let flight = model.flight(contact)
                 Tile(flight.code)
                 VStack(alignment: .leading, spacing: 2) {

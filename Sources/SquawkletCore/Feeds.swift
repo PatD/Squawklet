@@ -98,6 +98,18 @@ public struct FeedState: Sendable {
         }
     }
 
+    /// Drops everything heard, to start afresh after a pause. Waits after failures still count.
+    public mutating func forgetPlanes() {
+        internetPlanes = []
+        receiverPlanes = []
+        internetSuccess = nil
+        receiverSuccess = nil
+        internetPending = nil
+        receiverPending = nil
+        nextPoll = .distantPast
+        nextReceiverPoll = .distantPast
+    }
+
     /// Stops asking about anywhere, and forgets what was heard. An answer still on its way is ignored.
     public mutating func clearPlace() {
         place = nil

@@ -51,6 +51,8 @@ enum Snapshot {
         save(PanelView(model: model, previewing: true), "private")
         if let shared = model.sharedRadar() { save(RadarView(model: model, running: false, picture: shared).background(Phosphor.screen), "shared-picture") }
         save(Paused(model: model).frame(width: 340).foregroundStyle(Phosphor.bright).background(Phosphor.screen), "paused")
+        save(Resting(model: model, previewing: true).frame(width: 340).foregroundStyle(Phosphor.bright).background(Phosphor.screen), "resting")
+        save(AboutView().background(Color(nsColor: .windowBackgroundColor)), "about")
         model.selected = nil
         model.showDemoHistory()
         model.zoom = 15

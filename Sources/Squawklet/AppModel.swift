@@ -36,6 +36,8 @@ final class AppModel: NSObject, ObservableObject {
     enum LocationState: Equatable { case unset, asking, denied, failed, ready }
 
     @Published private(set) var sky = Sky()
+    /// Checking for planes is on hold, because the person asked.
+    @Published private(set) var pause = UpdatePause()
     @Published private(set) var place = PlaceState()
     var home: Coordinate? { place.home }
     @Published private(set) var locationState = LocationState.unset
@@ -173,6 +175,7 @@ final class AppModel: NSObject, ObservableObject {
         }
         super.init()
         if demo { startDemo(); return }
+        pause = UpdatePause(saved: (defaults.object(forKey: "pausedUntil") as? Double).map(Date.init(timeIntervalSinceReferenceDate:)), now: Date())
         HotKey.shared.set(shortcut)
         loadHistory()
         loadPlace()
@@ -298,7 +301,7 @@ final class AppModel: NSObject, ObservableObject {
         } else if now == .allowed, locationState == .denied {
             locationState = home == nil ? .unset : .ready
         }
-        if place.isPaused, !wasPaused { pause() } else if wasPaused, !place.isPaused { moved() }
+        if place.isPaused, !wasPaused { stopUsingHome() } else if wasPaused, !place.isPaused { moved() }
     }
 
     /// Home is somewhere new, or in use again.
@@ -311,15 +314,43 @@ final class AppModel: NSObject, ObservableObject {
         tick()
     }
 
+    // MARK: Pausing
+
+    func pauseUpdates(forAnHour: Bool) {
+        if forAnHour { pause.forAnHour(from: Date()) } else { pause.untilResumed() }
+        savePause()
+        // Planes already in sight are logged up to now.
+        closeLog()
+        feeds.forgetPlanes()
+        forgetSky()
+    }
+
+    func resumeUpdates() {
+        pause.resume()
+        savePause()
+        tick()
+    }
+
+    private func savePause() {
+        if let until = pause.until { defaults.set(until.timeIntervalSinceReferenceDate, forKey: "pausedUntil") }
+        else { defaults.removeObject(forKey: "pausedUntil") }
+    }
+
     /// Stops everything that uses home, but remembers it.
-    private func pause() {
+    private func stopUsingHome() {
         feeds.clearPlace()
+        forgetSky()
+    }
+
+    private func forgetSky() {
         trails = [:]
         passed = []
         sky = Sky()
         stationsAbove = []
         nextPass = nil
         selected = nil
+        listening = false
+        updatedAt = nil
         refresh()
     }
 
@@ -359,7 +390,7 @@ final class AppModel: NSObject, ObservableObject {
         closeLog()
         place.clear()
         savePlace()
-        pause()
+        stopUsingHome()
         dropMap()
         mapStore.erase()
         airfields = []
@@ -387,8 +418,9 @@ final class AppModel: NSObject, ObservableObject {
 
     private func tick() {
         now = Date()
+        if pause.expire(at: now) { savePause() }
         refresh()
-        guard !demo, home != nil, !place.isPaused else { return }
+        guard !demo, home != nil, !place.isPaused, !pause.isOn else { return }
         feeds.isOpen = isOpen
         feeds.isBusy = !sky.overhead.isEmpty || !sky.approaching.isEmpty
         loadMap()
@@ -403,7 +435,7 @@ final class AppModel: NSObject, ObservableObject {
             Task {
                 let result = await (request.feed == .receiver ? nearby : internet).load(request.urls)
                 feeds.finish(request, result, at: Date())
-                if case .success(let answer) = result { remember(answer.planes) }
+                if case .success(let answer) = result, !pause.isOn { remember(answer.planes) }
                 refresh()
             }
         }
@@ -435,6 +467,7 @@ final class AppModel: NSObject, ObservableObject {
             updatedAt = feeds.lastData
         }
         guard let home, !place.isPaused else { show(.setup); return }
+        if pause.isOn { show(.paused); return }
         let before = sky.overhead
         let time = Date()
         sky = Sky(demo ? demoPlanes : feeds.planes, home: home, radius: radius, at: time)
@@ -485,6 +518,7 @@ final class AppModel: NSObject, ObservableObject {
         case .setup: menuBarDescription = "Squawklet: set your location"
         case .quiet: menuBarDescription = "Squawklet: no planes"
         case .offline: menuBarDescription = "Squawklet: no flight data"
+        case .paused: menuBarDescription = "Squawklet: updates paused"
         case .plane, .emergency: break
         }
         guard content != label else { return }

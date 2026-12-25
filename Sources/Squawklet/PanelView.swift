@@ -16,6 +16,8 @@ struct PanelView: View {
                 Welcome(model: model)
             } else if model.place.isPaused {
                 Paused(model: model)
+            } else if model.pause.isOn {
+                Resting(model: model, previewing: previewing)
             } else {
                 RadarView(model: model, running: visible, popOut: previewing ? nil : { NSApp.activate(); openWindow(id: "radar") })
                     .padding(.top, 8)
@@ -299,6 +301,31 @@ struct PanelView: View {
     }
 }
 
+/// Updates are on hold until the hour is up, or someone resumes them.
+struct Resting: View {
+    @ObservedObject var model: AppModel
+    var previewing = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Updates paused").font(.system(size: 17, weight: .semibold))
+            Text(Self.detail(model.pause)).font(.system(size: 13)).foregroundStyle(Phosphor.soft)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            BigButton(title: "Resume Updates", filled: true) { model.resumeUpdates() }
+            HStack {
+                Spacer()
+                OptionsButton(model: model, previewing: previewing)
+            }
+        }
+        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 8)
+    }
+
+    static func detail(_ pause: UpdatePause) -> String {
+        guard pause.endsByItself, let until = pause.until else { return "Not checking for planes until you resume." }
+        return "Not checking for planes until \(until.formatted(date: .omitted, time: .shortened))."
+    }
+}
+
 struct OptionsButton: View {
     @ObservedObject var model: AppModel
     var previewing = false
@@ -310,13 +337,21 @@ struct OptionsButton: View {
             Image(systemName: "slider.horizontal.3").frame(width: 28, height: 28)
         } else {
             Menu {
-                Button("Settings…") { NSApp.activate(); openSettings() }
+                Button("Settings…") { NSApp.activate(); openSettings() }.keyboardShortcut(",")
                 Button("Choose Location…") { NSApp.activate(); openWindow(id: "map") }
                 Button("Show Sky Logbook") { model.showLogbook() }
                 Button("Radar Window") { NSApp.activate(); openWindow(id: "radar") }
                 Divider()
-                Button("Check for Updates…") { NSWorkspace.shared.open(URL(string: "https://github.com/PatD/Squawklet/releases/latest")!) }
-                Button("Quit Squawklet") { NSApp.terminate(nil) }
+                if model.pause.isOn {
+                    Button("Resume Updates") { model.resumeUpdates() }
+                } else {
+                    Button("Pause for 1 Hour") { model.pauseUpdates(forAnHour: true) }
+                    Button("Pause Until I Resume") { model.pauseUpdates(forAnHour: false) }
+                }
+                Divider()
+                Button("Check for Updates…") { Updates.check() }
+                Button("About Squawklet") { NSApp.activate(); openWindow(id: "about") }
+                Button("Quit Squawklet") { NSApp.terminate(nil) }.keyboardShortcut("q")
             } label: {
                 Image(systemName: "slider.horizontal.3")
             }

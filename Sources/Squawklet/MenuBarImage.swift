@@ -4,7 +4,7 @@ import SwiftUI
 /// Draws the whole menu bar item as one template image, so macOS tints it like its neighbours.
 enum MenuBarImage {
     enum Content: Equatable {
-        case setup, quiet, offline
+        case setup, quiet, offline, paused
         case emergency(String)
         case plane(String, second: String?, more: Int, heading: Double, small: Bool)
 
@@ -37,6 +37,10 @@ enum MenuBarImage {
         case .setup: centered(text("Set up", 13, .medium))
         case .quiet: alpha = 0.55
         case .offline: alpha = 0.55; struck = true
+        case .paused:
+            alpha = 0.4
+            // Two bars, so it can't be taken for a quiet sky.
+            centered(text("❙❙", 9, .bold, 0.4))
         case let .plane(first, second, more, h, s):
             heading = h; small = s
             if let second {

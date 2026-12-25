@@ -89,8 +89,7 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Text("Live positions from [adsb.fi](https://adsb.fi) and [adsb.lol](https://adsb.lol). Routes and airlines from [Virtual Radar Server](https://github.com/vradarserver/standing-data). Space station orbits from [CelesTrak](https://celestrak.org). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Airports from [OurAirports](https://ourairports.com).")
-                    .font(.caption).foregroundStyle(.secondary)
+                Credits()
             }
         }
         .formStyle(.grouped)

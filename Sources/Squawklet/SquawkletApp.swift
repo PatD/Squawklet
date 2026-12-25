@@ -24,6 +24,9 @@ struct SquawkletApp: App {
 
         Settings { SettingsView(model: model) }
 
+        Window("About Squawklet", id: "about") { AboutView() }
+            .windowResizability(.contentSize)
+
         Window("Choose Location", id: "map") { MapPicker(model: model) }
             .windowResizability(.contentSize)
 
@@ -37,9 +40,14 @@ struct SquawkletApp: App {
 struct MenuLabel: View {
     @ObservedObject var model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Image(nsImage: model.menuBarImage).accessibilityLabel(model.menuBarDescription)
-            .onAppear { HotKey.shared.action = { NSApp.activate(); openWindow(id: "radar") } }
+            .onAppear { HotKey.shared.action = { NSApp.activate(); openWindow(id: "radar") }
+                StatusMenu.shared.install(model: model,
+                    openRadar: { NSApp.activate(); openWindow(id: "radar") },
+                    openSettings: { NSApp.activate(); openSettings() },
+                    openAbout: { NSApp.activate(); openWindow(id: "about") }) }
     }
 }

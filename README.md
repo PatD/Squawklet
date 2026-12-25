@@ -34,12 +34,13 @@ Free, with no account to make. Works on macOS 14 (Sonoma) or later.
 
 Steps 4 and 5 happen only the first time. They appear because this free app isn't registered with Apple, which costs a yearly fee.
 
-Because Apple hasn't checked it, only download Squawklet from this page. If you use the command line, `gh attestation verify Squawklet.zip --repo PatD/Squawklet` proves a download was built here from this code, and each release lists a SHA-256 checksum. The app doesn't check for updates by itself. **Check for Updates…** in its options menu opens the download page.
+Because Apple hasn't checked it, only download Squawklet from this page. If you use the command line, `gh attestation verify Squawklet.zip --repo PatD/Squawklet` proves a download was built here from this code, and each release lists a SHA-256 checksum. The app doesn't check for updates by itself. When you choose **Check for Updates…**, it asks GitHub for the latest release, and GitHub sees your IP address, as any website does.
 
 **To remove it:** in Settings, choose **Clear Location and Data…**, then Quit from the app's options menu and drag Squawklet from Applications to the Trash. If you've already deleted it, its leftovers are the `Squawklet` folder in your home folder (the logbook), and in the `Library` folder `Application Support/Squawklet`, `Preferences/io.github.squawklet.plist`, and anything named `io.github.squawklet` in `Caches` and `HTTPStorages`.
 
 ## Good to know
 
+- **Where are Pause, Settings and About?** Right-click or Control-click the plane in the menu bar, or use the options button at the bottom of its panel. **Pause** stops checking for planes for an hour or until you resume, and dims the icon.
 - **Why is a plane missing?** Positions come from volunteers' radio receivers. In remote areas, low planes may not be heard. Some planes don't broadcast at all.
 - **Why is there no route?** Private and military flights usually don't publish one.
 - **Nothing in the menu bar?** A crowded menu bar can hide icons, especially next to a camera notch. Quit an app you don't need up there.
