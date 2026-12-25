@@ -23,12 +23,21 @@ struct Passed: Identifiable {
     var lastSeen: Date
 }
 
+/// What a copied radar picture is drawn from. Nothing in it is measured from home itself.
+struct SharedRadar {
+    var home: Coordinate
+    var sky: Sky
+    var stations: [(station: Station, point: SkyPoint)]
+    var chosen: String?
+}
+
 @MainActor
 final class AppModel: NSObject, ObservableObject {
     enum LocationState: Equatable { case unset, asking, denied, failed, ready }
 
     @Published private(set) var sky = Sky()
-    @Published private(set) var home: Coordinate?
+    @Published private(set) var place = PlaceState()
+    var home: Coordinate? { place.home }
     @Published private(set) var locationState = LocationState.unset
     @Published private(set) var receiverState = ReceiverStatus.off
     @Published private(set) var status = FeedStatus.connecting
@@ -54,6 +63,7 @@ final class AppModel: NSObject, ObservableObject {
     @Published var mapOn: Bool {
         didSet {
             defaults.set(mapOn, forKey: "mapOn")
+            if mapOn { defaults.set(true, forKey: "mapAgreed") }
             mapRetry = .distantPast
             mapProblem = nil
             loadMap()
@@ -165,14 +175,12 @@ final class AppModel: NSObject, ObservableObject {
         if demo { startDemo(); return }
         HotKey.shared.set(shortcut)
         loadHistory()
-        if let lat = defaults.object(forKey: "lat") as? Double, let lon = defaults.object(forKey: "lon") as? Double {
-            home = Coordinate(lat, lon)
-            locationState = .ready
-            feeds.setPlace(Coordinate(lat, lon), at: Date())
-        }
+        loadPlace()
         locator.delegate = self
         locator.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        if defaults.bool(forKey: "automatic") { locator.requestLocation() }
+        // Before the first request goes out, in case location was turned off while the app wasn't running.
+        permissionChanged()
+        lookAgain()
         feeds.setReceiver(receiverOn ? receiverAddress : nil, at: Date())
         network.pathUpdateHandler = { [weak self] path in
             let up = path.status == .satisfied
@@ -227,12 +235,13 @@ final class AppModel: NSObject, ObservableObject {
 
     @objc private func woke() {
         feeds.retryNow(at: Date())
-        if defaults.bool(forKey: "automatic") { locator.requestLocation() }
+        lookAgain()
     }
 
     // MARK: Location
 
     func useMyLocation() {
+        place.ask()
         locationState = .asking
         switch locator.authorizationStatus {
         case .notDetermined: locator.requestWhenInUseAuthorization()
@@ -248,15 +257,130 @@ final class AppModel: NSObject, ObservableObject {
         }
     }
 
-    func setHome(_ place: Coordinate, automatic: Bool) {
-        defaults.set(automatic, forKey: "automatic")
-        defaults.set(place.lat, forKey: "lat")
-        defaults.set(place.lon, forKey: "lon")
-        feeds.setPlace(place, at: Date())
-        home = place
+    func chooseHome(_ spot: Coordinate) {
+        place.choose(spot)
+        moved()
+    }
+
+    /// Whether to look again each time the Mac wakes.
+    var follows: Bool {
+        get { place.follows }
+        set {
+            place.follow(newValue)
+            savePlace()
+            if newValue { useMyLocation() }
+        }
+    }
+
+    /// Location was turned off, and the person would still like to use the spot we have.
+    func keepSpot() {
+        place.keepSpot()
+        moved()
+    }
+
+    private func lookAgain() {
+        if place.lookAgain() { locator.requestLocation() }
+    }
+
+    private func permissionChanged() {
+        let now: PlaceState.Permission
+        switch locator.authorizationStatus {
+        case .notDetermined: now = .undecided
+        case .denied, .restricted: now = .denied
+        default: now = .allowed
+        }
+        let wasPaused = place.isPaused
+        if place.permission(now) {
+            locationState = .asking
+            locator.requestLocation()
+        } else if now == .denied, locationState == .asking {
+            locationState = .denied
+        } else if now == .allowed, locationState == .denied {
+            locationState = home == nil ? .unset : .ready
+        }
+        if place.isPaused, !wasPaused { pause() } else if wasPaused, !place.isPaused { moved() }
+    }
+
+    /// Home is somewhere new, or in use again.
+    private func moved() {
+        savePlace()
+        guard let home, let area = place.area else { return }
+        feeds.setPlace(area, at: Date())
         locationState = .ready
-        if let shapes = mapCenter, Geo.miles(shapes, place) > 1 { mapCenter = nil; mapShapes = nil; mapRetry = .distantPast }
+        if let shapes = mapCenter, Geo.miles(shapes, home) > 0.05 { dropMap() }
         tick()
+    }
+
+    /// Stops everything that uses home, but remembers it.
+    private func pause() {
+        feeds.clearPlace()
+        trails = [:]
+        passed = []
+        sky = Sky()
+        stationsAbove = []
+        nextPass = nil
+        selected = nil
+        refresh()
+    }
+
+    private func dropMap() {
+        mapCenter = nil
+        mapShapes = nil
+        mapRetry = .distantPast
+    }
+
+    private func loadPlace() {
+        guard let lat = defaults.object(forKey: "lat") as? Double, let lon = defaults.object(forKey: "lon") as? Double else { return }
+        // Earlier versions kept every decimal place, and followed the Mac without asking.
+        let old = defaults.bool(forKey: "automatic")
+        defaults.removeObject(forKey: "automatic")
+        let area = (defaults.array(forKey: "area") as? [Double]).flatMap { $0.count == 2 ? Coordinate($0[0], $0[1]) : nil }
+        place = PlaceState(home: Coordinate(lat, lon), area: area, fromMac: old || defaults.bool(forKey: "fromMac"), follows: defaults.bool(forKey: "follows"))
+        savePlace()
+        locationState = .ready
+        if let area = place.area { feeds.setPlace(area, at: Date()) }
+    }
+
+    private func savePlace() {
+        guard let home, let area = place.area else {
+            for key in ["lat", "lon", "area", "fromMac", "follows", "automatic"] { defaults.removeObject(forKey: key) }
+            return
+        }
+        defaults.set(home.lat, forKey: "lat")
+        defaults.set(home.lon, forKey: "lon")
+        defaults.set([area.lat, area.lon], forKey: "area")
+        defaults.set(place.fromMac, forKey: "fromMac")
+        defaults.set(place.follows, forKey: "follows")
+    }
+
+    /// Forgets where home is, here and on disk.
+    func clearLocation() {
+        // Visits under way belong in the logbook, if there is one.
+        closeLog()
+        place.clear()
+        savePlace()
+        pause()
+        dropMap()
+        mapStore.erase()
+        airfields = []
+        airfieldsFor = nil
+        chosenAirfield = nil
+        locationState = .unset
+    }
+
+    /// Forgets everything personal. The logbook goes only if asked for.
+    func clearEverything(logbookToo: Bool) {
+        if logbookToo { _ = visits.closeAll(at: Date()) }
+        clearLocation()
+        receiverOn = false
+        receiverAddress = ""
+        stations = StationTracker()
+        haveStationData = false
+        defaults.removeObject(forKey: "stations")
+        guard logbookToo else { return }
+        log.erase()
+        logProblem = log.problem
+        loadHistory()
     }
 
     // MARK: Planes
@@ -264,14 +388,14 @@ final class AppModel: NSObject, ObservableObject {
     private func tick() {
         now = Date()
         refresh()
-        guard !demo, home != nil else { return }
+        guard !demo, home != nil, !place.isPaused else { return }
         feeds.isOpen = isOpen
         feeds.isBusy = !sky.overhead.isEmpty || !sky.approaching.isEmpty
         loadMap()
         loadAirfields()
         for station in stations.due(at: now) {
             Task {
-                guard let reply = await internet.text(station.elementsURL), stations.accept(reply, for: station, at: Date()) else { return }
+                guard let reply = await internet.text(station.elementsURL), home != nil, stations.accept(reply, for: station, at: Date()) else { return }
                 defaults.set(try? JSONEncoder().encode(stations.saved), forKey: "stations")
             }
         }
@@ -291,9 +415,10 @@ final class AppModel: NSObject, ObservableObject {
     }
 
     private func remember(_ planes: [Aircraft]) {
-        guard let home else { return }
-        heights.record(planes.filter { Geo.miles(home, $0.position) <= Sky.searchMiles })
-        for plane in planes where Geo.miles(home, plane.position) < max(radius + 15, scale) {
+        guard let area = place.area else { return }
+        heights.record(planes.filter { Geo.miles(area, $0.position) <= Sky.searchMiles + 7 })
+        // Measured from the area, not home, or where the trails stop in a shared picture would show where home is.
+        for plane in planes where Geo.miles(area, plane.position) < max(radius + 15, scale) + 7 {
             var trail = trails[plane.hex] ?? []
             if trail.last.map({ Geo.miles($0, plane.position) > 0.3 }) ?? true { trail.append(plane.position) }
             trails[plane.hex] = trail.suffix(40)
@@ -309,7 +434,7 @@ final class AppModel: NSObject, ObservableObject {
             receiverState = feeds.receiver
             updatedAt = feeds.lastData
         }
-        guard let home else { show(.setup); return }
+        guard let home, !place.isPaused else { show(.setup); return }
         let before = sky.overhead
         let time = Date()
         sky = Sky(demo ? demoPlanes : feeds.planes, home: home, radius: radius, at: time)
@@ -427,9 +552,15 @@ final class AppModel: NSObject, ObservableObject {
     func zoomBy(_ factor: Double) { zoom = Zoom.apply(scale, factor: factor) }
 
     /// What the radar draws: everything within its range, and everything overhead.
-    var onScope: [Contact] {
-        let here = Set(sky.overhead.map(\.id))
-        return sky.overhead + sky.nearby.filter { !here.contains($0.id) && $0.miles <= scale }
+    var onScope: [Contact] { sky.onScope(scale) }
+
+    /// The sky as seen from the middle of the area home is in, for a picture to share. Real planes at their
+    /// true distances would let anyone who looks them up work out where home is.
+    func sharedRadar() -> SharedRadar? {
+        guard let area = place.area else { return nil }
+        let time = Date(), sky = Sky(demo ? demoPlanes : feeds.planes, home: area, radius: radius, at: time)
+        let chosen = sky.onScope(scale).first { $0.id == selected } ?? sky.overhead.first
+        return SharedRadar(home: area, sky: sky, stations: stations.above(place: area, at: time), chosen: chosen?.id)
     }
 
     /// Goes back to showing whatever's highest overhead. False if nothing was chosen.
@@ -463,19 +594,36 @@ final class AppModel: NSObject, ObservableObject {
         airfieldsFor = home
     }
 
+    /// The radar's map button. The first time, says what turning the map on sends, and to whom.
+    func toggleMap() {
+        if !mapOn, !defaults.bool(forKey: "mapAgreed") {
+            let alert = NSAlert()
+            alert.messageText = "Show map lines?"
+            alert.informativeText = "Squawklet will ask OpenStreetMap’s Overpass service for roads and towns, about once a month. It sends an approximate position, an area about 7 miles across, and like any website the service sees your IP address."
+            alert.addButton(withTitle: "Show Map Lines")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate()
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        mapOn.toggle()
+    }
+
     private func loadMap() {
-        guard mapOn, !demo, let home, mapShapes == nil, !mapLoading, Date() >= mapRetry else { return }
-        if let saved = mapStore.saved(for: home) {
+        guard mapOn, !demo, !place.isPaused, let home, let area = place.area, mapShapes == nil, !mapLoading, Date() >= mapRetry else { return }
+        if let saved = mapStore.saved(for: area, home: home) {
             mapShapes = MapShapes(saved, home: home)
             mapCenter = home
             return
         }
         mapLoading = true
         Task {
-            let result = await mapStore.fetch(for: home)
+            let result = await mapStore.fetch(for: area, home: home)
             mapLoading = false
+            // Home may have moved or been cleared while the map was on its way.
+            guard self.home == home, place.area == area else { return }
             switch result {
-            case let .success(map):
+            case let .success((map, reply)):
+                mapStore.save(reply, for: area)
                 mapShapes = MapShapes(map, home: home)
                 mapCenter = home
                 mapProblem = nil
@@ -526,7 +674,7 @@ final class AppModel: NSObject, ObservableObject {
     // MARK: Made-up planes, for trying the look without a location (--demo)
 
     private func startDemo() {
-        home = Demo.home
+        place.choose(Demo.home)
         locationState = .ready
         loop = Task { [weak self] in
             let start = Date()
@@ -560,20 +708,13 @@ final class AppModel: NSObject, ObservableObject {
 
 extension AppModel: CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        Task { @MainActor in
-            guard locationState == .asking || locationState == .denied else { return }
-            switch locator.authorizationStatus {
-            case .notDetermined: break
-            case .denied, .restricted: locationState = .denied
-            default: locationState = .asking; locator.requestLocation()
-            }
-        }
+        Task { @MainActor in permissionChanged() }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let c = locations.last?.coordinate else { return }
-        let place = Coordinate(c.latitude, c.longitude)
-        Task { @MainActor in setHome(place, automatic: true) }
+        let spot = Coordinate(c.latitude, c.longitude)
+        Task { @MainActor in if place.found(spot) { moved() } }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

@@ -17,6 +17,8 @@ struct RadarWindow: View {
                 Spacer(minLength: 0)
                 if model.home == nil {
                     Text("Set your location from the menu bar first").foregroundStyle(Phosphor.soft)
+                } else if model.place.isPaused {
+                    Text("Paused, because location is turned off. Click the plane in the menu bar.").foregroundStyle(Phosphor.soft)
                 } else {
                     RadarView(model: model, running: visible || previewing, magnify: magnify)
                 }

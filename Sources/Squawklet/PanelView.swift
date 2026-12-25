@@ -14,6 +14,8 @@ struct PanelView: View {
         VStack(spacing: 0) {
             if model.home == nil {
                 Welcome(model: model)
+            } else if model.place.isPaused {
+                Paused(model: model)
             } else {
                 RadarView(model: model, running: visible, popOut: previewing ? nil : { NSApp.activate(); openWindow(id: "radar") })
                     .padding(.top, 8)
@@ -177,6 +179,7 @@ struct PanelView: View {
                     if let url = URL(string: "https://globe.adsb.fi/?icao=\(contact.aircraft.hex)") { NSWorkspace.shared.open(url) }
                 }
                 Button("Copy radar picture") { copyPicture() }
+                    .help("Drawn from a spot a few miles off, so it doesn’t show where you live")
             }
             .buttonStyle(.plain).underline().padding(.top, 2)
         }
@@ -184,7 +187,8 @@ struct PanelView: View {
     }
 
     private func copyPicture() {
-        let renderer = ImageRenderer(content: RadarView(model: model, running: false, picture: true)
+        guard let shared = model.sharedRadar() else { return }
+        let renderer = ImageRenderer(content: RadarView(model: model, running: false, picture: shared)
             .background(Phosphor.screen).environment(\.colorScheme, .dark))
         renderer.scale = 3
         guard let image = renderer.nsImage else { return }
@@ -311,6 +315,7 @@ struct OptionsButton: View {
                 Button("Show Sky Logbook") { model.showLogbook() }
                 Button("Radar Window") { NSApp.activate(); openWindow(id: "radar") }
                 Divider()
+                Button("Check for Updates…") { NSWorkspace.shared.open(URL(string: "https://github.com/PatD/Squawklet/releases/latest")!) }
                 Button("Quit Squawklet") { NSApp.terminate(nil) }
             } label: {
                 Image(systemName: "slider.horizontal.3")
@@ -451,17 +456,42 @@ struct Welcome: View {
         switch model.locationState {
         case .denied: return "Location is turned off for Squawklet. Turn it on in System Settings, or pick your spot on a map."
         case .failed: return "Your Mac couldn’t find where it is. Try again, or pick your spot on a map."
-        default: return "Squawklet needs to know roughly where you are. It sends a position rounded to about a mile to the flight data service, and nothing else about you."
+        default: return "Squawklet needs to know where you are. That stays on your Mac. Only an approximate position, an area about 7 miles across, goes to adsb.fi, or adsb.lol if that’s down, to ask for planes."
         }
     }
 
-    private func big(_ title: String, filled: Bool, action: @escaping () -> Void) -> some View {
+    private func big(_ title: String, filled: Bool, action: @escaping () -> Void) -> some View { BigButton(title: title, filled: filled, action: action) }
+}
+
+struct BigButton: View {
+    var title: String, filled: Bool, action: () -> Void
+    var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 34)
                 .foregroundStyle(filled ? Phosphor.screen : Phosphor.bright)
                 .background(filled ? Phosphor.green : Phosphor.tile, in: Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Location was turned off in System Settings after we'd used it, so nothing goes out until we hear what to do.
+struct Paused: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("Paused").font(.system(size: 20, weight: .semibold))
+            Text("Location is turned off for Squawklet, so it has stopped asking for planes. You can still use the spot it saved, or choose one on a map.")
+                .font(.system(size: 13)).foregroundStyle(Phosphor.soft).multilineTextAlignment(.center).lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+            BigButton(title: "Use the Saved Spot", filled: true) { model.keepSpot() }
+            BigButton(title: "Choose on a Map…", filled: false) { NSApp.activate(); openWindow(id: "map") }
+            BigButton(title: "Clear My Location", filled: false) { model.clearLocation() }
+            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Phosphor.soft).padding(.top, 4)
+        }
+        .padding(28)
     }
 }
 

@@ -23,7 +23,9 @@ public struct History: Sendable {
             e.kind = value("kind"); e.flight = value("flight"); e.callsign = value("callsign")
             e.registration = value("registration"); e.hex = value("icao_hex"); e.typeCode = value("type_code"); e.type = value("type")
             e.from = value("from"); e.to = value("to")
-            e.altitudeFeet = Double(value("altitude_ft")); e.closestMiles = Double(value("closest_miles"))
+            // The file can be edited by hand, so its numbers get the same limits as a feed's.
+            func number(_ name: String, _ range: ClosedRange<Double>) -> Double? { Double(value(name)).flatMap { range.contains($0) ? $0 : nil } }
+            e.altitudeFeet = number("altitude_ft", FeedParser.altitudes); e.closestMiles = number("closest_miles", 0...25_000)
             entries.append(e)
         }
     }

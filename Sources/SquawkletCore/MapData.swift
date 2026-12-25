@@ -20,17 +20,18 @@ public struct MapData: Equatable, Sendable {
 
     public static let service = URL(string: "https://overpass-api.de/api/interpreter")!
 
-    /// The form body to POST. Only a position rounded to about a mile goes out.
+    /// The form body to POST. Only the middle of an area about 7 miles across goes out,
+    /// so each distance is some 5 miles more than the radar needs.
     public static func query(around place: Coordinate) -> String {
-        let p = place.rounded
-        let near = String(format: "%.2f,%.2f", p.lat, p.lon)
+        let p = place.shared
+        let near = String(format: "%.1f,%.1f", p.lat, p.lon)
         let text = "[out:json][timeout:60];("
-            + "way[\"highway\"~\"^(motorway|trunk)$\"](around:80000,\(near));"
-            + "way[\"highway\"=\"primary\"](around:40000,\(near));"
+            + "way[\"highway\"~\"^(motorway|trunk)$\"](around:92000,\(near));"
+            + "way[\"highway\"=\"primary\"](around:48000,\(near));"
             // Country roads are all there is in some places, so take the nearer ones too.
-            + "way[\"highway\"=\"secondary\"](around:25000,\(near));"
-            + "way[\"aeroway\"=\"runway\"](around:80000,\(near));"
-            + "node[\"place\"~\"^(city|town)$\"](around:80000,\(near));"
+            + "way[\"highway\"=\"secondary\"](around:33000,\(near));"
+            + "way[\"aeroway\"=\"runway\"](around:92000,\(near));"
+            + "node[\"place\"~\"^(city|town)$\"](around:92000,\(near));"
             + ");out geom;"
         let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         return "data=" + (text.addingPercentEncoding(withAllowedCharacters: safe) ?? "")

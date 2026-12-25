@@ -33,9 +33,10 @@ struct MapStore {
         return folder.appendingPathComponent("map.json")
     }
 
-    func saved(for home: Coordinate) -> MapData? {
+    /// The map saved for the area home is in.
+    func saved(for area: Coordinate, home: Coordinate) -> MapData? {
         guard let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data),
-              Geo.miles(saved.center, home) < 5, Date().timeIntervalSince(saved.fetched) < 30 * 86400 else { return nil }
+              Geo.miles(saved.center, area) < 0.1, Date().timeIntervalSince(saved.fetched) < 30 * 86400 else { return nil }
         return MapData.parse(saved.reply, near: home)
     }
 
@@ -43,21 +44,26 @@ struct MapStore {
         var why: String
     }
 
-    func fetch(for home: Coordinate) async -> Result<MapData, Failed> {
+    func save(_ reply: Data, for area: Coordinate) {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(Saved(center: area, fetched: Date(), reply: reply)).write(to: file)
+    }
+
+    func erase() { try? FileManager.default.removeItem(at: file) }
+
+    /// The map, and the reply it came from.
+    func fetch(for area: Coordinate, home: Coordinate) async -> Result<(MapData, Data), Failed> {
         var request = URLRequest(url: MapData.service, timeoutInterval: 90)
         request.httpMethod = "POST"
         request.setValue("Squawklet/1.0 (+https://github.com/PatD/Squawklet)", forHTTPHeaderField: "User-Agent")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(MapData.query(around: home).utf8)
+        request.httpBody = Data(MapData.query(around: area).utf8)
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: request) }
         catch { return .failure(Failed(why: error.localizedDescription)) }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else { return .failure(Failed(why: "The map service answered with error \(code).")) }
         guard let map = MapData.parse(data, near: home) else { return .failure(Failed(why: "The map service didn’t send a whole map.")) }
-        let saved = Saved(center: home.rounded, fetched: Date(), reply: data)
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(saved).write(to: file)
-        return .success(map)
+        return .success((map, data))
     }
 }

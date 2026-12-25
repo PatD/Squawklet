@@ -85,7 +85,7 @@ final class ExtrasTests: XCTestCase {
         XCTAssertEqual(map.towns.map(\.name), ["Zenda", "Ada"])
         XCTAssertNil(MapData.parse(Data("<html>busy</html>".utf8)))
         XCTAssertNil(MapData.parse(Data(#"{"elements":[],"remark":"runtime error: timed out"}"#.utf8)))
-        XCTAssertTrue(MapData.query(around: Coordinate(38.512345, -98.5)).contains("38.51%2C-98.50"))
+        XCTAssertTrue(MapData.query(around: Coordinate(38.512345, -98.5)).contains("38.5%2C-98.5%29"))
     }
 
     func testCrowdedMapKeepsRunwaysAndWhatIsNearest() throws {

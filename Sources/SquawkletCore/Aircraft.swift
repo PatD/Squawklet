@@ -55,7 +55,8 @@ public enum FeedParser {
         return list.prefix(maxAircraft).compactMap { ($0 as? [String: Any]).flatMap { aircraft($0, receivedAt) } }
     }
 
-    private static let altitudes = -2000.0...150_000.0, speeds = 0.0...2500.0, rates = -60_000.0...60_000.0
+    static let altitudes = -2000.0...150_000.0
+    private static let speeds = 0.0...2500.0, rates = -60_000.0...60_000.0
 
     private static func aircraft(_ d: [String: Any], _ received: Date) -> Aircraft? {
         // A broken feed can send nonsense; anything outside what's physically possible counts as missing.

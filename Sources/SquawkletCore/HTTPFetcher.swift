@@ -41,7 +41,7 @@ public struct HTTPFetcher: Sendable {
             let (data, response) = try await session.data(from: url)
             guard let http = response as? HTTPURLResponse else { return .failure(.badData) }
             guard http.statusCode == 200 else {
-                let retry = http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+                let retry = http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
                 return .failure(.http(http.statusCode, retryAfter: retry))
             }
             guard data.count <= Self.maxBytes, let planes = try? FeedParser.parse(data, receivedAt: Date()) else { return .failure(.badData) }

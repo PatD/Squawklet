@@ -22,5 +22,9 @@ fi
 
 cp -R Resources/Data Resources/AppIcon.icns "$app/Contents/Resources/"
 sed "s/__VERSION__/$version/" Resources/Info.plist > "$app/Contents/Info.plist"
-codesign --force --sign - --identifier io.github.squawklet "$app"
+# The symbols would otherwise name the folder it was built in, and with it the person who built it.
+strip -S -x "$app/Contents/MacOS/Squawklet"
+# The hardened runtime keeps other programs from loading code into this one to borrow its permissions.
+codesign --force --sign - --identifier io.github.squawklet --options runtime \
+  --entitlements Resources/Squawklet.entitlements "$app"
 echo "Built $app"

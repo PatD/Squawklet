@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @ObservedObject var model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @ViewState private var clearing = false
     @ViewState private var atLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -38,15 +39,25 @@ struct SettingsView: View {
             } header: {
                 Text("Radar")
             } footer: {
-                Text("Map lines send your position, rounded to about a mile, to OpenStreetMap’s Overpass service, about once a month. On the radar, scroll or pinch to zoom, drag to turn it, and use the arrow keys to step through planes.")
+                Text("Map lines send an approximate position, an area about 7 miles across, to OpenStreetMap’s Overpass service, about once a month. On the radar, scroll or pinch to zoom, drag to turn it, and use the arrow keys to step through planes.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Location") {
-                LabeledContent(model.home == nil ? "Not set" : "Set") {
+            Section {
+                LabeledContent(model.home == nil ? "Not set" : model.place.isPaused ? "Paused" : "Set") {
                     Button("Use My Location") { model.useMyLocation() }
                     Button("Choose on a Map…") { openWindow(id: "map") }
                 }
                 if model.locationState == .denied { Text("Location is turned off for Squawklet in System Settings.").foregroundStyle(.secondary) }
+                Toggle("Update when my Mac moves", isOn: $model.follows).disabled(model.home == nil)
+                LabeledContent("Saved on this Mac") {
+                    Button("Clear Location") { model.clearLocation() }.disabled(model.home == nil)
+                    Button("Clear Location and Data…") { clearing = true }
+                }
+            } header: {
+                Text("Location")
+            } footer: {
+                Text("Your location stays on this Mac. An approximate position, an area about 7 miles across, goes to adsb.fi, or to adsb.lol if adsb.fi is down. If updating is on, that includes places you take your Mac. Choosing on a map uses Apple Maps, so Apple sees the area you look at.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Toggle("Keep a sky logbook", isOn: $model.logging)
@@ -62,7 +73,7 @@ struct SettingsView: View {
             } header: {
                 Text("Sky logbook")
             } footer: {
-                Text("A CSV file with a line for every plane that comes within your overhead distance, and every space station pass, while Squawklet is running and your Mac is awake.")
+                Text("A CSV file with a line for every plane that comes within your overhead distance, and every space station pass, while Squawklet is running and your Mac is awake. Its distances and times can be used to work out where you live, so don’t post it publicly.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -84,6 +95,12 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 460, height: 640)
+        .confirmationDialog("Clear your location and data?", isPresented: $clearing) {
+            Button("Clear, but Keep the Logbook") { model.clearEverything(logbookToo: false) }
+            Button("Clear and Delete the Logbook", role: .destructive) { model.clearEverything(logbookToo: true) }
+        } message: {
+            Text("This forgets your location, home receiver address, saved map and space station data. Deleting the logbook can’t be undone.")
+        }
     }
 
     private func chooseLog() {
