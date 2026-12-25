@@ -147,9 +147,11 @@ private struct Choice<Value: Hashable & Identifiable & CaseIterable>: View where
     var name: String
     @Binding var value: Value
     var title: KeyPath<Value, String>
+    /// Held here so that every one of these is redrawn when the size changes, not just the one that changed it.
+    var size = TextSize.now
 
     var body: some View {
-        if TextSize.now == .standard {
+        if size == .standard {
             picker
         } else {
             LabeledContent(name) {
@@ -158,7 +160,7 @@ private struct Choice<Value: Hashable & Identifiable & CaseIterable>: View where
                         Text(value[keyPath: title])
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: pt(10))).accessibilityHidden(true)
                     }
-                    .font(.system(size: pt(13)))
+                    .font(.system(size: pt(13))).foregroundStyle(.primary)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel(name).accessibilityValue(value[keyPath: title])

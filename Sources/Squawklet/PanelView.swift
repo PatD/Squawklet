@@ -345,6 +345,14 @@ struct OptionsButton: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
 
+    /// The menu button keeps the symbol's own name and size, whatever the view around it says, so both are set on the image.
+    private static var symbol: NSImage {
+        let image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: "Options")?
+            .withSymbolConfiguration(.init(pointSize: pt(13), weight: .regular)) ?? NSImage()
+        image.accessibilityDescription = "Options"
+        return image
+    }
+
     var body: some View {
         if previewing {
             Image(systemName: "slider.horizontal.3").frame(width: pt(28), height: pt(28))
@@ -366,7 +374,7 @@ struct OptionsButton: View {
                 Button("About Squawklet") { NSApp.activate(); openWindow(id: "about") }
                 Button("Quit Squawklet") { NSApp.terminate(nil) }.keyboardShortcut("q")
             } label: {
-                Image(systemName: "slider.horizontal.3").font(.system(size: pt(13))).accessibilityLabel("Options")
+                Image(nsImage: Self.symbol).renderingMode(.template)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .frame(width: pt(28), height: pt(28))
