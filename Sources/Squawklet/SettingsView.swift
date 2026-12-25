@@ -32,7 +32,7 @@ struct SettingsView: View {
                 Toggle("Airports and airstrips", isOn: $model.airportsOn)
                 Toggle("Map lines (roads, runways and towns)", isOn: $model.mapOn)
                 if model.mapOn, model.mapShapes == nil {
-                    Text(model.mapProblem.map { "\($0) Trying again in a few minutes." } ?? "Loading the map…").foregroundStyle(.secondary)
+                    Text(model.mapProblem.map { "\($0) Trying again in a few minutes." } ?? "Loading the map…").foregroundStyle(.secondary).leftAligned()
                 }
                 Toggle("Ping when a plane arrives overhead", isOn: $model.ping)
                 Toggle("⌃⌥S opens the radar window", isOn: $model.shortcut)
@@ -40,14 +40,14 @@ struct SettingsView: View {
                 Text("Radar")
             } footer: {
                 Text("Map lines send an approximate position, an area about 7 miles across, to OpenStreetMap’s Overpass service, about once a month. On the radar, scroll or pinch to zoom, drag to turn it, and use the arrow keys to step through planes.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).leftAligned()
             }
             Section {
                 LabeledContent(model.home == nil ? "Not set" : model.place.isPaused ? "Paused" : "Set") {
                     Button("Use My Location") { model.useMyLocation() }
                     Button("Choose on a Map…") { openWindow(id: "map") }
                 }
-                if model.locationState == .denied { Text("Location is turned off for Squawklet in System Settings.").foregroundStyle(.secondary) }
+                if model.locationState == .denied { Text("Location is turned off for Squawklet in System Settings.").foregroundStyle(.secondary).leftAligned() }
                 Toggle("Update when my Mac moves", isOn: $model.follows).disabled(model.home == nil)
                 LabeledContent("Saved on this Mac") {
                     Button("Clear Location") { model.clearLocation() }.disabled(model.home == nil)
@@ -57,7 +57,7 @@ struct SettingsView: View {
                 Text("Location")
             } footer: {
                 Text("Your location stays on this Mac. An approximate position, an area about 7 miles across, goes to adsb.fi, or to adsb.lol if adsb.fi is down. If updating is on, that includes places you take your Mac. Choosing on a map uses Apple Maps, so Apple sees the area you look at.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).leftAligned()
             }
             Section {
                 Toggle("Keep a sky logbook", isOn: $model.logging)
@@ -69,12 +69,12 @@ struct SettingsView: View {
                     Button("Choose File…") { chooseLog() }
                     Button("Show in Finder") { model.showLogbook() }
                 }
-                if let problem = model.logProblem { Text(message(problem)).foregroundStyle(.red) }
+                if let problem = model.logProblem { Text(message(problem)).foregroundStyle(.red).leftAligned() }
             } header: {
                 Text("Sky logbook")
             } footer: {
                 Text("A CSV file with a line for every plane that comes within your overhead distance, and every space station pass, while Squawklet is running and your Mac is awake. Its distances and times can be used to work out where you live, so don’t post it publicly.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).leftAligned()
             }
             Section {
                 Toggle("Use a receiver on my network", isOn: $model.receiverOn)
@@ -86,10 +86,10 @@ struct SettingsView: View {
                 Text("Home receiver")
             } footer: {
                 Text("Optional. If you run an ADS-B receiver, such as readsb, tar1090 or PiAware on a Raspberry Pi, Squawklet adds what it hears to the internet data.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).leftAligned()
             }
             Section {
-                Credits()
+                Credits().leftAligned()
             }
         }
         .formStyle(.grouped)
@@ -126,5 +126,12 @@ struct SettingsView: View {
         case let .connected(n): return "Connected, hearing \(n) \(n == 1 ? "plane" : "planes")"
         case .unreachable: return "Not found. Trying again every 30 seconds"
         }
+    }
+}
+
+private extension View {
+    /// A grouped form pushes some loose text to the right; explanations should read from the left.
+    func leftAligned() -> some View {
+        multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
