@@ -81,8 +81,8 @@ struct PanelView: View {
     }
 
     private var santaLine: some View {
-        Text("🎅 Santa is on the radar · 8 reindeer · all nose, no transponder")
-            .font(.system(size: pt(11.5))).fixedSize(horizontal: false, vertical: true)
+        Text("🎅 Santa is on the radar · all nose, no transponder")
+            .font(.system(size: pt(11.5))).lineLimit(1).minimumScaleFactor(0.87)
             .foregroundStyle(Phosphor.bright)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, pt(16)).padding(.vertical, pt(6)).frame(minHeight: pt(28))
@@ -366,7 +366,7 @@ struct OptionsButton: View {
                 Button("About Squawklet") { NSApp.activate(); openWindow(id: "about") }
                 Button("Quit Squawklet") { NSApp.terminate(nil) }.keyboardShortcut("q")
             } label: {
-                Image(systemName: "slider.horizontal.3").font(.system(size: pt(13)))
+                Image(systemName: "slider.horizontal.3").font(.system(size: pt(13))).accessibilityLabel("Options")
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .frame(width: pt(28), height: pt(28))
@@ -600,18 +600,20 @@ struct TodayCard: View {
 struct WindowWatcher: NSViewRepresentable {
     /// Keeps the window as tall as its contents, for the panel under the menu bar.
     var fitting = false
+    /// Moves the window back onto the screen when it grows past an edge.
+    var onScreen = false
     var found: (NSWindow?) -> Void = { _ in }
     var changed: (Bool) -> Void
 
-    func makeNSView(context: Context) -> Watcher { Watcher(fitting, found, changed) }
+    func makeNSView(context: Context) -> Watcher { Watcher(fitting, onScreen, found, changed) }
     func updateNSView(_ view: Watcher, context: Context) {}
 
     final class Watcher: NSView {
-        private let fitting: Bool
+        private let fitting: Bool, onScreen: Bool
         private let found: (NSWindow?) -> Void
         private let changed: (Bool) -> Void
-        init(_ fitting: Bool, _ found: @escaping (NSWindow?) -> Void, _ changed: @escaping (Bool) -> Void) {
-            self.fitting = fitting; self.found = found; self.changed = changed; super.init(frame: .zero)
+        init(_ fitting: Bool, _ onScreen: Bool, _ found: @escaping (NSWindow?) -> Void, _ changed: @escaping (Bool) -> Void) {
+            self.fitting = fitting; self.onScreen = onScreen; self.found = found; self.changed = changed; super.init(frame: .zero)
         }
         required init?(coder: NSCoder) { nil }
 
