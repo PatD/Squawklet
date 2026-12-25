@@ -633,6 +633,15 @@ struct WindowWatcher: NSViewRepresentable {
         override func setFrameSize(_ size: NSSize) {
             super.setFrameSize(size)
             if fitting { DispatchQueue.main.async { [weak self] in self?.fit() } }
+            if onScreen { DispatchQueue.main.async { [weak self] in self?.bringBack() } }
+        }
+
+        private func bringBack() {
+            guard let window, let screen = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+            var spot = window.frame.origin
+            spot.x = max(screen.minX, min(spot.x, screen.maxX - window.frame.width))
+            spot.y = max(screen.minY, min(spot.y, screen.maxY - window.frame.height))
+            if spot != window.frame.origin { window.setFrameOrigin(spot) }
         }
 
         private func fit() {
