@@ -29,7 +29,7 @@ struct PanelView: View {
         .foregroundStyle(Phosphor.bright)
         .background(Phosphor.screen)
         .environment(\.colorScheme, .dark)
-        .background(WindowWatcher(underMenuBar: true) { visible = $0; model.window("panel", visible: $0) })
+        .background(WindowWatcher(fitting: true) { visible = $0; model.window("panel", visible: $0) })
         // Colours are read all over, so a new theme redraws everything.
         .id(model.theme)
     }
@@ -517,20 +517,20 @@ struct TodayCard: View {
 
 /// Tells us when the panel's window is really on screen, so nothing animates while it's closed.
 struct WindowWatcher: NSViewRepresentable {
-    /// Keeps the window hanging from the menu bar when its contents change height.
-    var underMenuBar = false
+    /// Keeps the window as tall as its contents, for the panel under the menu bar.
+    var fitting = false
     var found: (NSWindow?) -> Void = { _ in }
     var changed: (Bool) -> Void
 
-    func makeNSView(context: Context) -> Watcher { Watcher(underMenuBar, found, changed) }
+    func makeNSView(context: Context) -> Watcher { Watcher(fitting, found, changed) }
     func updateNSView(_ view: Watcher, context: Context) {}
 
     final class Watcher: NSView {
-        private let underMenuBar: Bool
+        private let fitting: Bool
         private let found: (NSWindow?) -> Void
         private let changed: (Bool) -> Void
-        init(_ underMenuBar: Bool, _ found: @escaping (NSWindow?) -> Void, _ changed: @escaping (Bool) -> Void) {
-            self.underMenuBar = underMenuBar; self.found = found; self.changed = changed; super.init(frame: .zero)
+        init(_ fitting: Bool, _ found: @escaping (NSWindow?) -> Void, _ changed: @escaping (Bool) -> Void) {
+            self.fitting = fitting; self.found = found; self.changed = changed; super.init(frame: .zero)
         }
         required init?(coder: NSCoder) { nil }
 
@@ -542,24 +542,22 @@ struct WindowWatcher: NSViewRepresentable {
             guard let window else { changed(false); return }
             NotificationCenter.default.addObserver(self, selector: #selector(check), name: NSWindow.didChangeOcclusionStateNotification, object: window)
             NotificationCenter.default.addObserver(self, selector: #selector(closed), name: NSWindow.willCloseNotification, object: window)
-            if underMenuBar {
-                NotificationCenter.default.addObserver(self, selector: #selector(resized), name: NSWindow.didResizeNotification, object: window)
-            }
             check()
         }
 
-        // macOS keeps this kind of window's bottom edge where it was, so a shorter panel drops
-        // away from the menu bar. Once the resize has settled, move the top edge back up.
-        @objc private func resized() {
-            DispatchQueue.main.async { [weak self] in self?.hang() }
+        // This view is as big as the panel's contents. macOS makes the panel's window taller for them but never
+        // shorter, and centers them in what's left, which looks like a gap under the menu bar.
+        override func setFrameSize(_ size: NSSize) {
+            super.setFrameSize(size)
+            if fitting { DispatchQueue.main.async { [weak self] in self?.fit() } }
         }
 
-        private func hang() {
-            guard underMenuBar, let window, let screen = window.screen else { return }
-            // The menu bar item's own window marks the bottom of the bar, even when the bar hides itself.
-            let item = NSApp.windows.first { $0.className.contains("NSStatusBarWindow") && $0.screen == screen }
-            let top = min(item?.frame.minY ?? .greatestFiniteMagnitude, screen.visibleFrame.maxY)
-            if abs(window.frame.maxY - top) > 1 { window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top)) }
+        private func fit() {
+            guard let window, bounds.height > 0, abs(window.frame.height - bounds.height) > 0.5 else { return }
+            var frame = window.frame
+            frame.origin.y = frame.maxY - bounds.height
+            frame.size.height = bounds.height
+            window.setFrame(frame, display: true)
         }
 
         @objc private func closed() {
@@ -568,10 +566,7 @@ struct WindowWatcher: NSViewRepresentable {
 
         @objc private func check() {
             let visible = window?.occlusionState.contains(.visible) ?? false
-            DispatchQueue.main.async { [weak self, changed] in
-                changed(visible)
-                if visible { self?.hang() }
-            }
+            DispatchQueue.main.async { [changed] in changed(visible) }
         }
     }
 }
