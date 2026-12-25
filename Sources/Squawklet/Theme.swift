@@ -1,34 +1,59 @@
+import SquawkletCore
 import SwiftUI
 
-enum ColorTheme: String, CaseIterable, Identifiable {
-    case green, amber, blue, white
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+/// How big the app's own text is. macOS has no such setting for apps to follow, so this is the app's.
+enum TextSize: Double, CaseIterable, Identifiable {
+    case standard = 1, large = 1.25, larger = 1.5, largest = 2
+    var id: Double { rawValue }
+    var title: String {
+        switch self {
+        case .standard: return "Standard"
+        case .large: return "Large"
+        case .larger: return "Larger"
+        case .largest: return "Largest"
+        }
+    }
+    static var now = TextSize.standard
 }
+
+/// A length or font size that grows with the chosen text size.
+func pt(_ size: CGFloat) -> CGFloat { size * CGFloat(TextSize.now.rawValue) }
 
 /// The scope's colours, in whichever theme is chosen. `green` is the theme's main colour.
 enum Phosphor {
-    static var theme = ColorTheme.green
+    static var palette = Palette(.green)
 
-    private static func color(_ green: (Double, Double, Double), _ amber: (Double, Double, Double),
-                              _ blue: (Double, Double, Double), _ white: (Double, Double, Double)) -> Color {
-        let c: (Double, Double, Double)
-        switch theme {
-        case .green: c = green
-        case .amber: c = amber
-        case .blue: c = blue
-        case .white: c = white
-        }
-        return Color(red: c.0, green: c.1, blue: c.2)
+    private static func color(_ c: RGB) -> Color { Color(red: c.red, green: c.green, blue: c.blue) }
+
+    static var bright: Color { color(palette.bright) }
+    static var green: Color { color(palette.main) }
+    static var soft: Color { color(palette.soft) }
+    static var line: Color { green.opacity(palette.line) }
+    static var tile: Color { green.opacity(0.13) }
+    static var screen: Color { color(palette.screen) }
+    /// The chosen plane, which has to stand apart from the theme colour.
+    static var pick: Color { palette.theme == .amber ? Color(red: 0.55, green: 0.90, blue: 1.0) : Color(red: 1.0, green: 0.78, blue: 0.33) }
+    static let red = Color(red: 1.0, green: 0.36, blue: 0.32)
+}
+
+/// As tall as its contents up to a limit, then it scrolls. At larger text sizes the panel could otherwise run off the screen.
+struct Capped<Content: View>: View {
+    var limit: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Cap(limit: limit) { ScrollView { content } }
     }
 
-    static var bright: Color { color((0.84, 1.0, 0.89), (1.0, 0.94, 0.80), (0.86, 0.95, 1.0), (0.97, 0.97, 0.97)) }
-    static var green: Color { color((0.30, 1.0, 0.53), (1.0, 0.72, 0.20), (0.35, 0.78, 1.0), (0.88, 0.90, 0.92)) }
-    static var soft: Color { color((0.52, 0.79, 0.61), (0.82, 0.68, 0.45), (0.55, 0.72, 0.85), (0.66, 0.68, 0.70)) }
-    static var line: Color { green.opacity(0.22) }
-    static var tile: Color { green.opacity(0.13) }
-    static var screen: Color { color((0.016, 0.055, 0.035), (0.065, 0.042, 0.010), (0.012, 0.038, 0.072), (0.050, 0.052, 0.058)) }
-    /// The chosen plane, which has to stand apart from the theme colour.
-    static var pick: Color { theme == .amber ? Color(red: 0.55, green: 0.90, blue: 1.0) : Color(red: 1.0, green: 0.78, blue: 0.33) }
-    static let red = Color(red: 1.0, green: 0.36, blue: 0.32)
+    private struct Cap: Layout {
+        var limit: CGFloat
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            // Offered any height, a scroll view asks for all of its contents'.
+            let whole = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+            return CGSize(width: whole.width, height: min(whole.height, limit))
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+    }
 }

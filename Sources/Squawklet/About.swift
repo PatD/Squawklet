@@ -10,7 +10,7 @@ enum AppVersion {
 struct Credits: View {
     var body: some View {
         Text("Live positions from [adsb.fi](https://adsb.fi) and [adsb.lol](https://adsb.lol). Routes and airlines from [Virtual Radar Server](https://github.com/vradarserver/standing-data). Space station orbits from [CelesTrak](https://celestrak.org). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Airports from [OurAirports](https://ourairports.com).")
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.system(size: pt(10))).foregroundStyle(.secondary)
     }
 }
 
@@ -18,13 +18,13 @@ struct AboutView: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).accessibilityHidden(true)
-            Text("Squawklet").font(.system(size: 18, weight: .semibold))
-            Text("Version \(AppVersion.current)").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("Squawklet").font(.system(size: pt(18), weight: .semibold))
+            Text("Version \(AppVersion.current)").font(.system(size: pt(12))).foregroundStyle(.secondary)
             Credits().multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            Link("Squawklet on GitHub", destination: URL(string: "https://github.com/PatD/Squawklet")!)
+            Link("Squawklet on GitHub", destination: URL(string: "https://github.com/PatD/Squawklet")!).font(.system(size: pt(13)))
         }
         .padding(24)
-        .frame(width: 320)
+        .frame(width: pt(320))
     }
 }
 

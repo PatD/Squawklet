@@ -44,8 +44,8 @@ enum MenuBarImage {
         case let .plane(first, second, more, h, s):
             heading = h; small = s
             if let second {
-                let a = text(first, 9, .semibold), b = text(second, 9, .medium, 0.85)
-                pieces += [(a, CGPoint(x: width + 4, y: 8)), (b, CGPoint(x: width + 4, y: -1))]
+                let a = text(first, 10, .semibold), b = text(second, 10, .medium, 0.85)
+                pieces += [(a, CGPoint(x: width + 4, y: 8)), (b, CGPoint(x: width + 4, y: -1.6))]
                 width += 4 + ceil(max(a.size().width, b.size().width))
             } else {
                 centered(text(first, 13, .medium))

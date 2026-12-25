@@ -12,11 +12,12 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Menu bar shows", selection: $model.style) { ForEach(MenuBarStyle.allCases) { Text($0.title).tag($0) } }
+                Choice(name: "Menu bar shows", value: $model.style, title: \.title)
                 LabeledContent("Overhead means within") {
-                    Slider(value: $model.radius, in: 5...25, step: 5).frame(width: 150)
-                    Text("\(Int(model.radius)) miles").monospacedDigit().frame(width: 60, alignment: .trailing)
+                    Slider(value: $model.radius, in: 5...25, step: 5).frame(width: pt(150))
+                    Text("\(Int(model.radius)) miles").monospacedDigit().frame(width: pt(60), alignment: .trailing)
                 }
+                Choice(name: "Text size", value: $model.textSize, title: \.title)
                 Toggle("Open at login", isOn: $atLogin).onChange(of: atLogin) { _, on in
                     do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch {}
                     let actual = SMAppService.mainApp.status == .enabled
@@ -24,10 +25,10 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Picker("Colors", selection: $model.theme) { ForEach(ColorTheme.allCases) { Text($0.title).tag($0) } }
+                Choice(name: "Colors", value: $model.theme, title: \.title)
                 LabeledContent("Radar faces") {
-                    Slider(value: $model.up, in: 0...345, step: 15).frame(width: 150)
-                    Text(Geo.compass(model.up)).monospacedDigit().frame(width: 60, alignment: .trailing)
+                    Slider(value: $model.up, in: 0...345, step: 15).frame(width: pt(150))
+                    Text(Geo.compass(model.up)).monospacedDigit().frame(width: pt(60), alignment: .trailing)
                 }
                 Toggle("Airports and airstrips", isOn: $model.airportsOn)
                 Toggle("Map lines (roads, runways and towns)", isOn: $model.mapOn)
@@ -35,12 +36,13 @@ struct SettingsView: View {
                     Text(model.mapProblem.map { "\($0) Trying again in a few minutes." } ?? "Loading the map…").foregroundStyle(.secondary).leftAligned()
                 }
                 Toggle("Ping when a plane arrives overhead", isOn: $model.ping)
-                Toggle("⌃⌥S opens the radar window", isOn: $model.shortcut)
+                Toggle("Open the radar window with a keyboard shortcut", isOn: $model.shortcut)
+                if model.shortcut { ShortcutField(model: model) }
             } header: {
-                Text("Radar")
+                Text("Radar").font(larger(.bold))
             } footer: {
                 Text("Map lines send an approximate position, an area about 7 miles across, to OpenStreetMap’s Overpass service, about once a month. On the radar, scroll or pinch to zoom, drag to turn it, and use the arrow keys to step through planes.")
-                    .font(.caption).foregroundStyle(.secondary).leftAligned().padding(.horizontal, 10)
+                    .font(.system(size: pt(10))).foregroundStyle(.secondary).leftAligned().padding(.horizontal, 10)
             }
             Section {
                 LabeledContent(model.home == nil ? "Not set" : model.place.isPaused ? "Paused" : "Set") {
@@ -54,10 +56,10 @@ struct SettingsView: View {
                     Button("Clear Location and Data…") { clearing = true }
                 }
             } header: {
-                Text("Location")
+                Text("Location").font(larger(.bold))
             } footer: {
                 Text("Your location stays on this Mac. An approximate position, an area about 7 miles across, goes to adsb.fi, or to adsb.lol if adsb.fi is down. If updating is on, that includes places you take your Mac. Choosing on a map uses Apple Maps, so Apple sees the area you look at.")
-                    .font(.caption).foregroundStyle(.secondary).leftAligned().padding(.horizontal, 10)
+                    .font(.system(size: pt(10))).foregroundStyle(.secondary).leftAligned().padding(.horizontal, 10)
             }
             Section {
                 Toggle("Keep a sky logbook", isOn: $model.logging)
@@ -71,10 +73,10 @@ struct SettingsView: View {
                 }
                 if let problem = model.logProblem { Text(message(problem)).foregroundStyle(.red).leftAligned() }
             } header: {
-                Text("Sky logbook")
+                Text("Sky logbook").font(larger(.bold))
             } footer: {
                 Text("A CSV file with a line for every plane that comes within your overhead distance, and every space station pass, while Squawklet is running and your Mac is awake. Its distances and times can be used to work out where you live, so don’t post it publicly.")
-                    .font(.caption).foregroundStyle(.secondary).leftAligned().padding(.horizontal, 10)
+                    .font(.system(size: pt(10))).foregroundStyle(.secondary).leftAligned().padding(.horizontal, 10)
             }
             Section {
                 Toggle("Use a receiver on my network", isOn: $model.receiverOn)
@@ -83,23 +85,34 @@ struct SettingsView: View {
                     LabeledContent("Status", value: receiverStatus)
                 }
             } header: {
-                Text("Home receiver")
+                Text("Home receiver").font(larger(.bold))
             } footer: {
                 Text("Optional. If you run an ADS-B receiver, such as readsb, tar1090 or PiAware on a Raspberry Pi, Squawklet adds what it hears to the internet data.")
-                    .font(.caption).foregroundStyle(.secondary).leftAligned().padding(.horizontal, 10)
+                    .font(.system(size: pt(10))).foregroundStyle(.secondary).leftAligned().padding(.horizontal, 10)
             }
             Section {
                 Credits().leftAligned()
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 640)
+        .font(larger(.regular))
+        .controlSize(TextSize.now == .standard ? .regular : .large)
+        .frame(width: pt(460), height: min(pt(640), tallest))
+        .background(WindowWatcher(onScreen: true) { _ in })
         .confirmationDialog("Clear your location and data?", isPresented: $clearing) {
             Button("Clear, but Keep the Logbook") { model.clearEverything(logbookToo: false) }
             Button("Clear and Delete the Logbook", role: .destructive) { model.clearEverything(logbookToo: true) }
         } message: {
             Text("This forgets your location, home receiver address, saved map and space station data. Deleting the logbook can’t be undone.")
         }
+    }
+
+    /// Leaves room for the title bar.
+    private var tallest: CGFloat { max(400, (NSScreen.main?.visibleFrame.height ?? 800) - 40) }
+
+    /// Nil at the standard size, so the form keeps its own fonts.
+    private func larger(_ weight: Font.Weight) -> Font? {
+        TextSize.now == .standard ? nil : .system(size: pt(13), weight: weight)
     }
 
     private func chooseLog() {
@@ -126,6 +139,37 @@ struct SettingsView: View {
         case let .connected(n): return "Connected, hearing \(n) \(n == 1 ? "plane" : "planes")"
         case .unreachable: return "Not found. Trying again every 30 seconds"
         }
+    }
+}
+
+/// A pop-up menu. macOS draws the usual kind at one size, so at larger text sizes the button is drawn here.
+private struct Choice<Value: Hashable & Identifiable & CaseIterable>: View where Value.AllCases: RandomAccessCollection {
+    var name: String
+    @Binding var value: Value
+    var title: KeyPath<Value, String>
+    /// Held here so that every one of these is redrawn when the size changes, not just the one that changed it.
+    var size = TextSize.now
+
+    var body: some View {
+        if size == .standard {
+            picker
+        } else {
+            LabeledContent(name) {
+                Menu { picker.pickerStyle(.inline).labelsHidden() } label: {
+                    HStack(spacing: pt(6)) {
+                        Text(value[keyPath: title])
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: pt(10))).accessibilityHidden(true)
+                    }
+                    .font(.system(size: pt(13))).foregroundStyle(.primary)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel(name).accessibilityValue(value[keyPath: title])
+            }
+        }
+    }
+
+    private var picker: some View {
+        Picker(name, selection: $value) { ForEach(Value.allCases) { Text($0[keyPath: title]).tag($0) } }
     }
 }
 

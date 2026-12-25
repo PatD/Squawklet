@@ -59,9 +59,21 @@ final class AppModel: NSObject, ObservableObject {
     @Published var zoom: Double? { didSet { if let zoom { defaults.set(zoom, forKey: "zoom") } else { defaults.removeObject(forKey: "zoom") } } }
     /// The compass direction at the top of the radar.
     @Published var up: Double { didSet { defaults.set(up, forKey: "up") } }
-    @Published var theme: ColorTheme { didSet { Phosphor.theme = theme; defaults.set(theme.rawValue, forKey: "theme") } }
+    @Published var theme: ColorTheme { didSet { Phosphor.palette.theme = theme; defaults.set(theme.rawValue, forKey: "theme") } }
+    @Published var textSize: TextSize { didSet { TextSize.now = textSize; defaults.set(textSize.rawValue, forKey: "textSize") } }
+    /// Increase Contrast is on in System Settings.
+    @Published private(set) var strongContrast = false { didSet { Phosphor.palette.strong = strongContrast } }
+    /// Changes whenever everything has to be drawn afresh.
+    var look: String { "\(theme.rawValue) \(textSize.rawValue) \(strongContrast)" }
     @Published var ping: Bool { didSet { defaults.set(ping, forKey: "ping"); if ping { sound?.play() } } }
-    @Published var shortcut: Bool { didSet { defaults.set(shortcut, forKey: "shortcut"); HotKey.shared.set(shortcut) } }
+    @Published var shortcut: Bool { didSet { defaults.set(shortcut, forKey: "shortcut"); setHotKey() } }
+    @Published var shortcutKeys: Shortcut {
+        didSet { defaults.set(try? JSONEncoder().encode(shortcutKeys), forKey: "shortcutKeys"); setHotKey() }
+    }
+    /// The keys are being changed in Settings, so they shouldn't do anything meanwhile.
+    var choosingShortcut = false { didSet { setHotKey() } }
+    @Published private(set) var shortcutTaken = false
+    @Published private(set) var voiceOver = false
     @Published var mapOn: Bool {
         didSet {
             defaults.set(mapOn, forKey: "mapOn")
@@ -145,6 +157,7 @@ final class AppModel: NSObject, ObservableObject {
     private var openWindows: Set<String> = []
     private var label = MenuBarImage.Content.setup
     private var loop: Task<Void, Never>?
+    private var voiceOverWatch: NSKeyValueObservation?
 
     init(demo: Bool = false) {
         self.demo = demo
@@ -165,18 +178,23 @@ final class AppModel: NSObject, ObservableObject {
         up = defaults.double(forKey: "up")
         let colors = ColorTheme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .green
         theme = colors
-        Phosphor.theme = colors
+        Phosphor.palette.theme = colors
+        let size = TextSize(rawValue: defaults.double(forKey: "textSize")) ?? .standard
+        textSize = size
+        TextSize.now = size
         ping = defaults.bool(forKey: "ping")
         shortcut = defaults.object(forKey: "shortcut") as? Bool ?? true
+        shortcutKeys = defaults.data(forKey: "shortcutKeys").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? .standard
         mapOn = defaults.bool(forKey: "mapOn")
         airportsOn = defaults.object(forKey: "airportsOn") as? Bool ?? true
         if let data = defaults.data(forKey: "stations"), let saved = try? JSONDecoder().decode([Station: StationTracker.Saved].self, from: data) {
             stations = StationTracker(saved: saved)
         }
         super.init()
+        watchAccessibility()
         if demo { startDemo(); return }
         pause = UpdatePause(saved: (defaults.object(forKey: "pausedUntil") as? Double).map(Date.init(timeIntervalSinceReferenceDate:)), now: Date())
-        HotKey.shared.set(shortcut)
+        setHotKey()
         loadHistory()
         loadPlace()
         locator.delegate = self
@@ -201,6 +219,38 @@ final class AppModel: NSObject, ObservableObject {
             }
         }
     }
+
+    // MARK: Accessibility settings
+
+    private func watchAccessibility() {
+        strongContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        voiceOver = NSWorkspace.shared.isVoiceOverEnabled
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(displayOptionsChanged),
+                                                          name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        voiceOverWatch = NSWorkspace.shared.observe(\.isVoiceOverEnabled) { [weak self] _, _ in
+            Task { @MainActor in self?.voiceOverChanged() }
+        }
+    }
+
+    @objc private func displayOptionsChanged() {
+        let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        if strong != strongContrast { strongContrast = strong }
+    }
+
+    private func voiceOverChanged() {
+        voiceOver = NSWorkspace.shared.isVoiceOverEnabled
+        setHotKey()
+    }
+
+    /// Off while VoiceOver is on, if it would take keys that VoiceOver uses.
+    private func setHotKey() {
+        guard !demo else { return }
+        let on = shortcut && !choosingShortcut && !(voiceOver && shortcutKeys.clashesWithVoiceOver)
+        shortcutTaken = !HotKey.shared.set(on ? shortcutKeys : nil)
+    }
+
+    /// For drawing pictures of how it looks with Increase Contrast.
+    func showStrongContrast(_ on: Bool) { strongContrast = on }
 
     private static var dataFolder: URL? {
         let bundled = Bundle.main.resourceURL?.appendingPathComponent("Data")

@@ -50,6 +50,8 @@ struct RadarView: View {
                 model.zoom = Zoom.apply(start, factor: Double(pinch.magnification))
             }
             .onEnded { _ in pinchStart = nil })
+        .accessibilityHidden(true)
+        .overlay { if picture == nil, !model.drawingSnapshot { spokenSymbols } }
         .background { if picture == nil, !model.drawingSnapshot { InputCatcher(zoom: { model.zoomBy($0) }, step: { model.step($0) }, clear: { model.clearSelection() }) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Radar: \(model.sky.overhead.count) planes within \(Int(model.radius)) miles, showing \(Int(model.scale)) miles")
@@ -62,23 +64,26 @@ struct RadarView: View {
 
     // MARK: What's under the pointer
 
+    /// Buttons and labels grow with the text size, and a little with the radar window.
+    private var labelScale: CGFloat { max(pt(1), min(sqrt(magnify), 2)) }
+
     /// Our own labels, because system tooltips don't reliably appear in a menu bar panel.
     @ViewBuilder private var hint: some View {
-        let width = Self.size.width * magnify, height = Self.size.height * magnify
+        let width = Self.size.width * magnify, height = Self.size.height * magnify, s = labelScale
         if let button {
             // Just inside the row of buttons it belongs to, on the same side.
-            label(button).padding(.horizontal, 8).padding(.vertical, 34)
+            label(button).padding(.horizontal, 8).padding(.vertical, 12 + 22 * s)
                 .frame(width: width, height: height, alignment: Self.corner(button))
         } else if let pointer, let found = thing(at: pointer) {
             // Above the symbol, or below it near the top, and kept inside the sides.
-            let x = min(max(found.at.x * magnify, 110), width - 110)
-            let y = found.at.y < 50 ? found.at.y * magnify + 30 : found.at.y * magnify - 30
-            label(found.text).frame(width: 220).position(x: x, y: y).frame(width: width, height: height)
+            let x = min(max(found.at.x * magnify, 110 * s), width - 110 * s)
+            let gap = 12 * magnify + 18 * s, y = found.at.y * magnify + (found.at.y < 50 ? gap : -gap)
+            label(found.text).frame(width: 220 * s).position(x: x, y: y).frame(width: width, height: height)
         }
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).font(.system(size: 11, weight: .medium)).multilineTextAlignment(.center)
+        Text(text).font(.system(size: 11 * labelScale, weight: .medium)).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(Phosphor.bright)
             .padding(.horizontal, 8).padding(.vertical, 4)
@@ -93,53 +98,82 @@ struct RadarView: View {
         return button.hasPrefix("Open") ? .topTrailing : .topLeading
     }
 
-    /// The nearest symbol within reach of the pointer, and what to say about it.
-    private func thing(at p: CGPoint) -> (at: CGPoint, text: String)? {
-        guard let home = model.home else { return nil }
-        typealias Thing = (at: CGPoint, text: String, within: CGFloat)
-        var found: [Thing] = []
+    /// Something on the scope that can be pointed at, or read out by VoiceOver.
+    private struct Symbol: Identifiable {
+        var id: String, at: CGPoint, text: String, spoken: String
+        /// How close the pointer has to be.
+        var within: CGFloat
+        var chosen = false
+        var choose: (() -> Void)?
+    }
+
+    /// Planes first, so they win a tie with an airport underneath and are read out before it.
+    private var symbols: [Symbol] {
+        guard let home = model.home else { return [] }
+        var found: [Symbol] = []
+        func add(_ contact: Contact, at: CGPoint, before: String = "", text: String, within: CGFloat = 14) {
+            found.append(Symbol(id: "plane " + contact.id, at: at, text: text, spoken: before + Spoken.plane(contact, title: model.flight(contact).title), within: within,
+                                chosen: contact.id == model.chosen?.id, choose: { model.selected = contact.id }))
+        }
         for contact in model.onScope {
-            let at = point(miles: min(contact.miles, model.scale), bearing: contact.bearing)
-            found.append((at, "\(model.flight(contact).title)\n\(Self.kind(contact.aircraft)) · \(Self.away(contact))", 14))
+            add(contact, at: point(miles: min(contact.miles, model.scale), bearing: contact.bearing),
+                text: "\(model.flight(contact).title)\n\(PlaneKind(contact.aircraft).title) · \(Self.away(contact))")
         }
         // Emergencies too far for the scope sit on its rim.
-        for contact in model.sky.emergencies where contact.miles > model.scale {
-            found.append((point(miles: model.scale, bearing: contact.bearing), "Emergency: \(model.flight(contact).title)\n\(Self.away(contact))", 14))
+        for contact in model.sky.emergencies where contact.miles > model.scale && !found.contains(where: { $0.id == "plane " + contact.id }) {
+            add(contact, at: point(miles: model.scale, bearing: contact.bearing), text: "Emergency: \(model.flight(contact).title)\n\(Self.away(contact))")
         }
-        for next in model.sky.approaching.filter({ $0.contact.miles > model.scale }).prefix(3) {
-            found.append((point(miles: model.scale * 0.9, bearing: next.contact.bearing), "Heading your way: \(model.flight(next.contact).title)\n\(Self.away(next.contact))", 10))
+        for next in model.sky.approaching.filter({ $0.contact.miles > model.scale }).prefix(3) where !found.contains(where: { $0.id == "plane " + next.contact.id }) {
+            add(next.contact, at: point(miles: model.scale * 0.9, bearing: next.contact.bearing), before: "Heading your way: ",
+                text: "Heading your way: \(model.flight(next.contact).title)\n\(Self.away(next.contact))", within: 10)
         }
         for (station, sat) in model.stationsAbove {
-            found.append((point(miles: model.scale * (90 - sat.elevation) / 90, bearing: sat.bearing), "\(station.name) space station\n\(Int(sat.elevation.rounded()))° up", 12))
+            let up = Int(sat.elevation.rounded())
+            found.append(Symbol(id: "station " + station.name, at: point(miles: model.scale * (90 - sat.elevation) / 90, bearing: sat.bearing),
+                                text: "\(station.name) space station\n\(up)° up",
+                                spoken: "\(station.name) space station, \(Spoken.direction(sat.bearing)), \(up) degrees up", within: 12))
         }
         if model.airportsOn {
             // The same thirty that are drawn.
             let fields = model.airfields.lazy.compactMap { field in fieldSpot(field).map { (field, $0) } }.prefix(30)
             for (field, at) in fields {
-                let miles = Geo.miles(home, field.position)
-                found.append((at, "\(field.name) (\(field.code))\n\(field.rank == 2 ? "Airfield" : "Airport") · \(String(format: "%.1f", miles)) mi \(Geo.compass(Geo.bearing(home, field.position)))", 9))
+                let miles = Geo.miles(home, field.position), bearing = Geo.bearing(home, field.position), kind = field.rank == 2 ? "Airfield" : "Airport"
+                found.append(Symbol(id: "field " + field.id, at: at, text: "\(field.name) (\(field.code))\n\(kind) · \(String(format: "%.1f", miles)) mi \(Geo.compass(bearing))",
+                                    spoken: "\(field.name), \(kind.lowercased()), \(Spoken.away(miles: miles, bearing: bearing))", within: 9,
+                                    chosen: field.id == model.chosenAirfield,
+                                    choose: { model.chosenAirfield = model.chosenAirfield == field.id ? nil : field.id }))
             }
         }
+        return found
+    }
+
+    private func thing(at p: CGPoint) -> (at: CGPoint, text: String)? {
+        guard model.home != nil else { return nil }
+        var found = symbols.map { (at: $0.at, text: $0.text, within: $0.within) }
         found.append((center, "You are here", 8))
-        // Planes come first in the list, so they win a tie with an airport underneath.
         func gap(_ at: CGPoint) -> CGFloat { hypot(at.x - p.x, at.y - p.y) }
         guard let nearest = found.filter({ gap($0.at) <= $0.within }).min(by: { gap($0.at) < gap($1.at) }) else { return nil }
         return (nearest.at, nearest.text)
     }
 
-    private static func away(_ contact: Contact) -> String {
-        String(format: "%.1f mi ", contact.miles) + Geo.compass(contact.bearing)
+    /// The scope is one drawing, so VoiceOver, Voice Control and the keyboard get an invisible element over each symbol.
+    private var spokenSymbols: some View {
+        ForEach(symbols) { symbol in
+            Group {
+                let spot = Color.clear.frame(width: 28 * magnify, height: 28 * magnify).accessibilityElement().accessibilityLabel(symbol.spoken)
+                if let choose = symbol.choose {
+                    spot.accessibilityAddTraits(symbol.chosen ? [.isButton, .isSelected] : .isButton).accessibilityAction { choose() }
+                } else {
+                    spot.accessibilityAddTraits(.isStaticText)
+                }
+            }
+            .position(x: symbol.at.x * magnify, y: symbol.at.y * magnify)
+        }
+        .allowsHitTesting(false)
     }
 
-    private static func kind(_ plane: Aircraft) -> String {
-        switch PlaneKind(plane) {
-        case .jet: return "Jet"
-        case .small: return "Small plane"
-        case .jumbo: return "Large jet"
-        case .helicopter: return "Helicopter"
-        case .military: return "Military"
-        case .glider: return "Glider"
-        }
+    private static func away(_ contact: Contact) -> String {
+        String(format: "%.1f mi ", contact.miles) + Geo.compass(contact.bearing)
     }
 
     private var controls: some View {
@@ -163,8 +197,8 @@ struct RadarView: View {
 
     private func key(_ symbol: String, _ name: String, on: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(on ? Phosphor.bright : Phosphor.soft)
-                .frame(width: 22, height: 22).background(Phosphor.tile, in: Circle())
+            Image(systemName: symbol).font(.system(size: 11 * labelScale)).foregroundStyle(on ? Phosphor.bright : Phosphor.soft)
+                .frame(width: 22 * labelScale, height: 22 * labelScale).background(Phosphor.tile, in: Circle())
                 .overlay { if button == name { Circle().stroke(Phosphor.bright, lineWidth: 1) } }
         }
         .buttonStyle(.plain).accessibilityLabel(name)
@@ -175,6 +209,8 @@ struct RadarView: View {
         // A button that goes away while hovered never says the pointer left.
         .onDisappear { if button == name { button = nil } }
     }
+
+    private var palette: Palette { Phosphor.palette }
 
     private var center: CGPoint { CGPoint(x: Self.size.width / 2, y: Self.size.height / 2) }
 
@@ -209,7 +245,8 @@ struct RadarView: View {
             drawPlanes(context, time: time, sweep: still ? nil : sweep)
             drawTroubleAndStations(context, time: time, still: still)
             drawSanta(context, time: time)
-            // Scan lines, very faint.
+            // Scan lines, very faint. They darken everything a little, so not with Increase Contrast.
+            guard !palette.strong else { return }
             var lines = Path()
             for y in stride(from: 0.5, to: Self.size.height, by: 3) {
                 lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: Self.size.width, y: y))
@@ -259,16 +296,16 @@ struct RadarView: View {
         c.clip(to: circle(Self.reach))
         let k = Self.reach / CGFloat(model.scale)
         let place = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: CGFloat(-model.up * .pi / 180)).scaledBy(x: k, y: k)
-        c.stroke(map.roads.applying(place), with: .color(Phosphor.green.opacity(0.42)), lineWidth: 1)
-        c.stroke(map.runways.applying(place), with: .color(Phosphor.green.opacity(0.6)), lineWidth: 2)
+        c.stroke(map.roads.applying(place), with: .color(Phosphor.green.opacity(palette.road)), lineWidth: 1)
+        c.stroke(map.runways.applying(place), with: .color(Phosphor.green.opacity(palette.runway)), lineWidth: 2)
         var labelled: [CGPoint] = []
         for town in map.towns where labelled.count < 5 {
             let at = town.at.applying(place)
             guard hypot(at.x - center.x, at.y - center.y) < Self.reach - 14,
                   !labelled.contains(where: { abs($0.x - at.x) < 56 && abs($0.y - at.y) < 14 }) else { continue }
             labelled.append(at)
-            c.fill(circle(1.5, at: at), with: .color(Phosphor.soft.opacity(0.6)))
-            write(c, town.name, at: CGPoint(x: at.x, y: at.y + 8), color: Phosphor.soft.opacity(0.55))
+            c.fill(circle(1.5, at: at), with: .color(Phosphor.soft.opacity(palette.town)))
+            write(c, town.name, at: CGPoint(x: at.x, y: at.y + 8), color: Phosphor.soft.opacity(palette.town))
         }
     }
 
@@ -283,7 +320,7 @@ struct RadarView: View {
         if let sweep {
             context.fill(circle(Self.reach), with: .conicGradient(
                 Gradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.7),
-                                 .init(color: Phosphor.green.opacity(0.10), location: 0.88), .init(color: Phosphor.green.opacity(0.42), location: 1)]),
+                                 .init(color: Phosphor.green.opacity(0.10), location: 0.88), .init(color: Phosphor.green.opacity(palette.sweep), location: 1)]),
                 center: center, angle: .degrees(sweep - 90)))
             var hand = Path()
             hand.move(to: center)
@@ -323,10 +360,10 @@ struct RadarView: View {
             let at = point(miles: min(contact.miles, model.scale), bearing: contact.bearing)
             let isChosen = contact.id == chosen
             let overhead = contact.miles <= model.radius
-            let color = contact.aircraft.alert != nil ? Phosphor.red : isChosen ? Phosphor.pick : Phosphor.green.opacity(overhead ? 1 : 0.65)
+            let color = contact.aircraft.alert != nil ? Phosphor.red : isChosen ? Phosphor.pick : Phosphor.green.opacity(overhead ? 1 : palette.distant)
             // Seconds since the sweep last crossed this plane.
             let age = sweep.map { Geo.wrap($0 - (contact.bearing - model.up)) / 360 * Self.turn }
-            let glow = age.map { 0.62 + 0.38 * exp(-$0 * 1.2) } ?? 1
+            let glow = age.map { palette.faded + (1 - palette.faded) * exp(-$0 * 1.2) } ?? 1
 
             let trail = (model.trails[contact.id] ?? []).map { point(miles: Geo.miles(home, $0), bearing: Geo.bearing(home, $0)) }
             for (i, dot) in trail.enumerated() where hypot(dot.x - at.x, dot.y - at.y) > 11 {

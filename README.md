@@ -13,7 +13,7 @@ It also tells you when you can see the **International Space Station** or China'
 - **Airports and airstrips** nearby, small ones included. Tap one for its name.
 - **Map lines** (off until you turn them on) show roads, runways and town names faintly under the planes.
 - Helicopters, military planes, jumbos and gliders each have their own **shape**.
-- **Pop it out** into its own window for a second screen or full screen. Arrow keys step through the planes, and ⌃⌥S opens the window from anywhere.
+- **Pop it out** into its own window for a second screen or full screen. Arrow keys step through the planes, and ⌃⌥S, or keys you choose in Settings, opens the window from anywhere.
 - Green, amber, blue or white **colors**, and an optional **ping** when a plane arrives.
 - On December 24, watch for a certain sleigh.
 
@@ -44,6 +44,13 @@ Because Apple hasn't checked it, only download Squawklet from this page. If you 
 - **Why is a plane missing?** Positions come from volunteers' radio receivers. In remote areas, low planes may not be heard. Some planes don't broadcast at all.
 - **Why is there no route?** Private and military flights usually don't publish one.
 - **Nothing in the menu bar?** A crowded menu bar can hide icons, especially next to a camera notch. Quit an app you don't need up there.
+
+## Accessibility
+
+- **VoiceOver** reads each plane, airport and space station on the radar, and can choose one.
+- **Text size** in Settings goes up to twice the usual size.
+- **Increase Contrast** and **Reduce Motion** in System Settings are followed.
+- The radar's shortcut can be changed. While VoiceOver is on, a shortcut with ⌃⌥ is turned off, because VoiceOver uses those keys.
 
 ## Where the data comes from
 
