@@ -63,6 +63,13 @@ enum Snapshot {
         model.theme = .amber
         save(PanelView(model: model, previewing: true), "amber")
         model.theme = .green
+        model.showStrongContrast(true)
+        save(PanelView(model: model, previewing: true), "increase-contrast")
+        model.showStrongContrast(false)
+        model.textSize = .largest
+        save(PanelView(model: model, previewing: true, previewingToday: true), "largest-text")
+        save(RadarWindow(model: model, previewing: true).frame(width: 760, height: 640), "largest-text-window")
+        model.textSize = .standard
         model.mapOn = false
         model.zoom = nil
         model.up = 0

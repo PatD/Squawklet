@@ -12,25 +12,27 @@ struct RadarWindow: View {
 
     var body: some View {
         GeometryReader { space in
-            let magnify = max(1, min(space.size.width / RadarView.size.width, (space.size.height - Self.caption) / RadarView.size.height))
+            // The words under the radar grow with it, though not as fast.
+            let s = max(pt(1), min(sqrt(fit(space.size, caption: pt(Self.caption))), 2))
+            let magnify = fit(space.size, caption: Self.caption * s)
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 if model.home == nil {
-                    Text("Set your location from the menu bar first").foregroundStyle(Phosphor.soft)
+                    Text("Set your location from the menu bar first").font(.system(size: pt(13))).foregroundStyle(Phosphor.soft)
                 } else if model.place.isPaused {
-                    Text("Paused, because location is turned off. Click the plane in the menu bar.").foregroundStyle(Phosphor.soft)
+                    Text("Paused, because location is turned off. Click the plane in the menu bar.").font(.system(size: pt(13))).foregroundStyle(Phosphor.soft)
                 } else if model.pause.isOn {
-                    Text(Resting.detail(model.pause)).foregroundStyle(Phosphor.soft)
+                    Text(Resting.detail(model.pause)).font(.system(size: pt(13))).foregroundStyle(Phosphor.soft)
                     Button("Resume Updates") { model.resumeUpdates() }.padding(.top, 8)
                 } else {
                     RadarView(model: model, running: visible || previewing, magnify: magnify)
                 }
                 Spacer(minLength: 0)
-                caption.frame(height: Self.caption)
+                caption(s).frame(height: Self.caption * s)
             }
             .frame(width: space.size.width, height: space.size.height)
         }
-        .frame(minWidth: 400, minHeight: 360)
+        .frame(minWidth: max(400, RadarView.size.width * pt(1)), minHeight: max(360, (RadarView.size.height + Self.caption) * pt(1)))
         .foregroundStyle(Phosphor.bright)
         .background(Phosphor.screen)
         .environment(\.colorScheme, .dark)
@@ -38,26 +40,29 @@ struct RadarWindow: View {
             found?.collectionBehavior.insert(.fullScreenPrimary)
             window = found
         }) { visible = $0; model.window("radar", visible: $0) })
-        .id(model.theme)
+        .id(model.look)
     }
 
-    private var caption: some View {
+    private func fit(_ space: CGSize, caption: CGFloat) -> CGFloat {
+        max(1, min(space.width / RadarView.size.width, (space.height - caption) / RadarView.size.height))
+    }
+
+    private func caption(_ s: CGFloat) -> some View {
         HStack(spacing: 12) {
             if model.pause.isOn {
-                Text("Updates paused").font(.system(size: 16, weight: .semibold))
+                Text("Updates paused").font(.system(size: 16 * s, weight: .semibold))
             } else if let contact = model.chosen {
                 let flight = model.flight(contact)
-                Tile(flight.code)
+                Tile(flight.code, scale: s)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(flight.title).font(.system(size: 16, weight: .semibold))
-                    Text(detail(contact, flight)).font(.system(size: 12)).foregroundStyle(Phosphor.soft)
+                    Text(flight.title).font(.system(size: 16 * s, weight: .semibold)).lineLimit(1)
+                    Text(detail(contact, flight)).font(.system(size: 12 * s)).foregroundStyle(Phosphor.soft).lineLimit(2)
                 }
-                .lineLimit(1)
             } else {
-                Text("Nothing overhead").font(.system(size: 16, weight: .semibold))
+                Text("Nothing overhead").font(.system(size: 16 * s, weight: .semibold))
             }
             Spacer()
-            Button("Full Screen") { window?.toggleFullScreen(nil) }.buttonStyle(.plain).underline().font(.system(size: 12)).foregroundStyle(Phosphor.soft)
+            Button("Full Screen") { window?.toggleFullScreen(nil) }.buttonStyle(.plain).underline().font(.system(size: 12 * s)).foregroundStyle(Phosphor.soft)
         }
         .padding(.horizontal, 20)
     }
