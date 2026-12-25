@@ -7,8 +7,9 @@ struct RadarView: View {
     var running: Bool
     /// 1 in the panel; larger in the radar window.
     var magnify: CGFloat = 1
-    /// For a picture to share: no buttons, and no map, which would show where home is.
-    var picture = false
+    /// Set for a picture to share: no buttons, no map or airports, and everything placed from the middle
+    /// of the area home is in, because the map or real planes at true distances would show where home is.
+    var picture: SharedRadar?
     var popOut: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var pinchStart: Double?
@@ -19,7 +20,7 @@ struct RadarView: View {
 
     var body: some View {
         Group {
-            if picture {
+            if picture != nil {
                 scope(at: Date(), still: true)
             } else if reduceMotion {
                 TimelineView(.periodic(from: .now, by: 1)) { scope(at: $0.date, still: true) }
@@ -46,16 +47,16 @@ struct RadarView: View {
                 model.zoom = Zoom.apply(start, factor: Double(pinch.magnification))
             }
             .onEnded { _ in pinchStart = nil })
-        .background { if !picture, !model.drawingSnapshot { InputCatcher(zoom: { model.zoomBy($0) }, step: { model.step($0) }, clear: { model.clearSelection() }) } }
+        .background { if picture == nil, !model.drawingSnapshot { InputCatcher(zoom: { model.zoomBy($0) }, step: { model.step($0) }, clear: { model.clearSelection() }) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Radar: \(model.sky.overhead.count) planes within \(Int(model.radius)) miles, showing \(Int(model.scale)) miles")
-        .overlay { if !picture { controls } }
+        .overlay { if picture == nil { controls } }
     }
 
     private var controls: some View {
         VStack {
             HStack {
-                key(model.mapOn ? "map.fill" : "map", model.mapOn ? "Hide map lines" : "Show map lines") { model.mapOn.toggle() }
+                key(model.mapOn ? "map.fill" : "map", model.mapOn ? "Hide map lines" : "Show map lines") { model.toggleMap() }
                 key("airplane.departure", model.airportsOn ? "Hide airports" : "Show airports", on: model.airportsOn) { model.airportsOn.toggle() }
                 if model.up != 0 { key("location.north.line.fill", "Put north on top") { model.up = 0 } }
                 Spacer()
@@ -107,8 +108,8 @@ struct RadarView: View {
             context.scaleBy(x: magnify, y: magnify)
             let sweep = Geo.wrap(time.timeIntervalSinceReferenceDate / Self.turn * 360)
             drawDial(context, sweep: still ? nil : sweep)
-            if model.mapOn, !picture { drawMap(context) }
-            if model.airportsOn, !picture { drawAirfields(context) }
+            if model.mapOn, picture == nil { drawMap(context) }
+            if model.airportsOn, picture == nil { drawAirfields(context) }
             drawPlanes(context, time: time, sweep: still ? nil : sweep)
             drawTroubleAndStations(context, time: time, still: still)
             drawSanta(context, time: time)
@@ -211,15 +212,16 @@ struct RadarView: View {
             write(context, letter, at: point(miles: model.scale * 1.115, bearing: b), color: Phosphor.soft)
         }
         write(context, "\(Int(model.scale.rounded())) mi", at: CGPoint(x: center.x + 98, y: center.y + 92), color: Phosphor.soft)
+        if picture != nil { write(context, "approximate", at: CGPoint(x: 8, y: Self.size.height - 10), color: Phosphor.soft, anchor: .leading) }
         context.fill(circle(2.5), with: .color(Phosphor.bright))
     }
 
     private func drawPlanes(_ context: GraphicsContext, time: Date, sweep: Double?) {
-        guard let home = model.home else { return }
-        let chosen = model.chosen?.id
+        guard let home = picture?.home ?? model.home else { return }
+        let sky = picture?.sky ?? model.sky, chosen = picture == nil ? model.chosen?.id : picture?.chosen
         var clipped = context
         clipped.clip(to: circle(Self.reach))
-        let list = model.onScope
+        let list = sky.onScope(model.scale)
         for old in list {
             let contact = Contact(old.aircraft, home: home, at: time)
             let at = point(miles: min(contact.miles, model.scale), bearing: contact.bearing)
@@ -252,7 +254,7 @@ struct RadarView: View {
             if let level { write(context, level, at: CGPoint(x: x, y: at.y + 6), color: Phosphor.soft, anchor: anchor) }
         }
         // Planes on their way sit just inside the rim, pointing in.
-        for next in model.sky.approaching.filter({ $0.contact.miles > model.scale }).prefix(3) {
+        for next in sky.approaching.filter({ $0.contact.miles > model.scale }).prefix(3) {
             let contact = Contact(next.contact.aircraft, home: home, at: time)
             let at = point(miles: model.scale * 0.9, bearing: contact.bearing)
             let blink = sweep == nil || time.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) < 0.8
@@ -265,7 +267,7 @@ struct RadarView: View {
 
     private func drawTroubleAndStations(_ context: GraphicsContext, time: Date, still: Bool) {
         let pulse = still ? 0.5 : time.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
-        for contact in model.sky.emergencies {
+        for contact in (picture?.sky ?? model.sky).emergencies {
             // Beyond the radius it sits on the rim, in the right direction.
             let at = point(miles: min(contact.miles, model.scale), bearing: contact.bearing)
             context.stroke(circle(10 + 10 * pulse, at: at), with: .color(Phosphor.red.opacity(1 - pulse * 0.8)), lineWidth: 1.5)
@@ -274,7 +276,7 @@ struct RadarView: View {
             }
         }
         // Stations are hundreds of miles up, so they're placed by height in the sky: straight up is the middle.
-        for (station, sat) in model.stationsAbove {
+        for (station, sat) in picture?.stations ?? model.stationsAbove {
             let at = point(miles: model.scale * (90 - sat.elevation) / 90, bearing: sat.bearing)
             context.fill(PlaneShape.station(at: at, scale: 0.9), with: .color(Phosphor.bright.opacity(sat.visible ? 1 : 0.55)))
             write(context, station.name, at: CGPoint(x: at.x, y: at.y - 13), color: Phosphor.bright, bold: true)

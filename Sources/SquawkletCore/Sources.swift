@@ -7,8 +7,9 @@ public enum FlightSource: String, Sendable {
     public var home: URL { URL(string: "https://\(rawValue)")! }
 
     public func url(near place: Coordinate) -> URL {
-        let p = place.rounded, nm = Int((Sky.searchMiles / Geo.milesPerNauticalMile).rounded(.up)) + 1
-        let lat = String(format: "%.2f", p.lat), lon = String(format: "%.2f", p.lon)
+        // Asking a little wider makes up for the position being the middle of an area, not home itself.
+        let p = place.shared, nm = Int((Sky.searchMiles / Geo.milesPerNauticalMile).rounded(.up)) + 6
+        let lat = String(format: "%.1f", p.lat), lon = String(format: "%.1f", p.lon)
         switch self {
         case .adsbfi: return URL(string: "https://opendata.adsb.fi/api/v3/lat/\(lat)/lon/\(lon)/dist/\(nm)")!
         case .adsblol: return URL(string: "https://api.adsb.lol/v2/point/\(lat)/\(lon)/\(nm)")!

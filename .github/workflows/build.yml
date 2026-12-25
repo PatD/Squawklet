@@ -5,23 +5,52 @@ on:
     tags: ["v*"]
   pull_request:
 permissions:
-  contents: write
+  contents: read
+# Actions are pinned to exact commits, since a tag can be moved to different code.
 jobs:
   build:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with: { persist-credentials: false }
       - run: swift test
       - run: UNIVERSAL=1 VERSION="${GITHUB_REF_NAME#v}" ./scripts/build-app.sh
         if: startsWith(github.ref, 'refs/tags/v')
       - run: ./scripts/build-app.sh
         if: "!startsWith(github.ref, 'refs/tags/v')"
-      - run: dist/Squawklet.app/Contents/MacOS/Squawklet --snapshot dist/snapshots
-      - uses: actions/upload-artifact@v4
-        with: { name: snapshots, path: dist/snapshots }
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Check the signature
         run: |
-          ditto -c -k --keepParent dist/Squawklet.app dist/Squawklet.zip
-          gh release create "$GITHUB_REF_NAME" dist/Squawklet.zip --generate-notes
+          codesign --verify --strict dist/Squawklet.app
+          codesign -d --verbose=4 --entitlements - dist/Squawklet.app > signature.txt 2>&1
+          cat signature.txt
+          grep -q 'flags=.*runtime' signature.txt
+          test "$(grep -c '\[Key\]' signature.txt)" = 1
+          grep -q 'com.apple.security.personal-information.location' signature.txt
+          if strings dist/Squawklet.app/Contents/MacOS/Squawklet | grep "$HOME"; then echo "The app names the folder it was built in"; exit 1; fi
+      - run: dist/Squawklet.app/Contents/MacOS/Squawklet --snapshot dist/snapshots
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: snapshots, path: dist/snapshots }
+      - name: Pack for release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cd dist
+          ditto -c -k --keepParent Squawklet.app Squawklet.zip
+          shasum -a 256 Squawklet.zip > Squawklet.zip.sha256
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: startsWith(github.ref, 'refs/tags/v')
+        with: { name: release, path: "dist/Squawklet.zip*", if-no-files-found: error }
+
+  # Only this job can write, and it runs none of the repository's code.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write, id-token: write, attestations: write }
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: release }
+      - run: sha256sum --check Squawklet.zip.sha256
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: { subject-path: Squawklet.zip }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" Squawklet.zip Squawklet.zip.sha256 --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

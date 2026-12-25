@@ -5,8 +5,22 @@ public struct Coordinate: Equatable, Sendable, Codable {
     public var lon: Double
     public init(_ lat: Double, _ lon: Double) { self.lat = lat; self.lon = lon }
 
-    /// About a mile of precision: all that ever leaves the Mac.
-    public var rounded: Coordinate { Coordinate((lat * 100).rounded() / 100, (lon * 100).rounded() / 100) }
+    /// The middle of an area about 7 miles across: the finest position the app sends to a service or puts in a picture.
+    public var shared: Coordinate { rounded(to: 10) }
+
+    /// As above, but stays with the area already in use until clearly past its edge. Hopping between
+    /// two areas would tell a service that home is on the line between them.
+    public func shared(keeping last: Coordinate?) -> Coordinate {
+        guard let last = last?.shared, abs(lat - last.lat) <= 0.065, abs(lon - last.lon) <= 0.065 else { return shared }
+        return last
+    }
+
+    /// Within about 250 feet, which is as fine as the Mac needs to remember.
+    public var stored: Coordinate { rounded(to: 1000) }
+
+    private func rounded(to steps: Double) -> Coordinate {
+        Coordinate((lat * steps).rounded() / steps, (lon * steps).rounded() / steps)
+    }
 }
 
 public enum Geo {

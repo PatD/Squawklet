@@ -46,6 +46,12 @@ public struct Sky: Equatable, Sendable {
         emergencies.sort { $0.miles < $1.miles }
         nearby.sort { $0.miles < $1.miles }
     }
+
+    /// What a radar showing `scale` miles draws: everything within its range, and everything overhead.
+    public func onScope(_ scale: Double) -> [Contact] {
+        let here = Set(overhead.map(\.id))
+        return overhead + nearby.filter { !here.contains($0.id) && $0.miles <= scale }
+    }
 }
 
 extension Contact {

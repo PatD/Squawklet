@@ -148,6 +148,24 @@ public struct LogFile: Sendable {
         }
     }
 
+    /// Deletes the file, unless it's something other than a logbook, and drops rows that were waiting.
+    public mutating func erase() {
+        waiting = []
+        problem = nil
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            let start = String(decoding: try handle.read(upToCount: LogbookCSV.header.utf8.count + 3) ?? Data(), as: UTF8.self)
+            try? handle.close()
+            guard start.drop(while: { $0 == "\u{FEFF}" }).hasPrefix(LogbookCSV.header) else { throw Problem.notALogbook }
+            try FileManager.default.removeItem(at: url)
+        } catch let failure as Problem {
+            problem = failure
+        } catch {
+            problem = .cannotWrite(error.localizedDescription)
+        }
+    }
+
     private func write(_ rows: [String]) throws {
         let files = FileManager.default
         try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

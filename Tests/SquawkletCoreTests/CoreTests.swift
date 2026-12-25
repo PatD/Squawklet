@@ -78,7 +78,7 @@ final class CoreTests: XCTestCase {
     }
 
     func testOnlyRoundedPositionIsSent() {
-        XCTAssertEqual(FlightSource.adsbfi.url(near: Coordinate(38.512345, -98.498765)).absoluteString, "https://opendata.adsb.fi/api/v3/lat/38.51/lon/-98.50/dist/45")
+        XCTAssertEqual(FlightSource.adsbfi.url(near: Coordinate(38.512345, -98.498765)).absoluteString, "https://opendata.adsb.fi/api/v3/lat/38.5/lon/-98.5/dist/50")
     }
 
     func testReceiverAddresses() {

@@ -98,6 +98,14 @@ public struct FeedState: Sendable {
         }
     }
 
+    /// Stops asking about anywhere, and forgets what was heard. An answer still on its way is ignored.
+    public mutating func clearPlace() {
+        place = nil
+        internetPlanes = []
+        internetSuccess = nil
+        internetPending = nil
+    }
+
     /// Nil turns the receiver off.
     public mutating func setReceiver(_ address: String?, at now: Date) {
         let typed = address?.trimmingCharacters(in: .whitespacesAndNewlines)

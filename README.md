@@ -30,11 +30,13 @@ Free, with no account to make. Works on macOS 14 (Sonoma) or later.
 3. Drag **Squawklet** into your **Applications** folder.
 4. Double-click **Squawklet**. Your Mac will say it can't check the app. Click **Done** (not Move to Trash).
 5. Open the Apple menu → **System Settings** → **Privacy & Security**. Scroll down and click **Open Anyway**, then confirm.
-6. Click the small plane at the top of your screen and choose **Use My Location**.
+6. Click the small plane at the top of your screen and choose **Use My Location**, or pick your spot on a map.
 
 Steps 4 and 5 happen only the first time. They appear because this free app isn't registered with Apple, which costs a yearly fee.
 
-**To remove it:** choose Quit in the app's options menu, then drag Squawklet from Applications to the Trash.
+Because Apple hasn't checked it, only download Squawklet from this page. If you use the command line, `gh attestation verify Squawklet.zip --repo PatD/Squawklet` proves a download was built here from this code, and each release lists a SHA-256 checksum. The app doesn't check for updates by itself. **Check for Updates…** in its options menu opens the download page.
+
+**To remove it:** in Settings, choose **Clear Location and Data…**, then Quit from the app's options menu and drag Squawklet from Applications to the Trash. If you've already deleted it, its leftovers are the `Squawklet` folder in your home folder (the logbook), and in the `Library` folder `Application Support/Squawklet`, `Preferences/io.github.squawklet.plist`, and anything named `io.github.squawklet` in `Caches` and `HTTPStorages`.
 
 ## Good to know
 
@@ -54,7 +56,7 @@ Steps 4 and 5 happen only the first time. They appear because this free app isn'
 
 ## Sky logbook
 
-Every plane that comes within your overhead distance, and every space station pass, gets one line in a CSV file (by default `Squawklet/sky-logbook.csv` in your home folder; change it in Settings). It opens in Numbers or Excel. Lines are added when a plane has been gone for five minutes, so while a file is open elsewhere you may need to reopen it to see new ones. It records how far away and which way each plane was, not your location.
+Every plane that comes within your overhead distance, and every space station pass, gets one line in a CSV file (by default `Squawklet/sky-logbook.csv` in your home folder; change it in Settings). It opens in Numbers or Excel. Lines are added when a plane has been gone for five minutes, so while a file is open elsewhere you may need to reopen it to see new ones. It never contains your location, but it does record when each plane passed, how far away and which way. **Someone could use a few lines of it to work out where you live, so don't post it publicly.**
 
 ## Emergencies and space stations
 
@@ -68,7 +70,15 @@ A plane within 50 miles broadcasting a distress code (7700, 7600, 7500) turns th
 
 ## Privacy
 
-Your exact location stays on your Mac. The app sends a position rounded to about a mile to the flight data service, and, only if you turn map lines on, to OpenStreetMap's Overpass service. A copied radar picture leaves the map out. There are no analytics.
+There's no account, no analytics and no ads.
+
+**What goes out.** To find planes, Squawklet regularly sends an approximate position, the middle of an area about 7 miles across, to adsb.fi, or to adsb.lol when adsb.fi doesn't answer. If you turn on map lines, OpenStreetMap's Overpass service gets the same approximate position. Choosing your spot on a map uses Apple Maps, so Apple sees the area you look at. Space station data comes from CelesTrak, which isn't sent any position. Like any website, each of these sees your IP address, and we don't control how long they keep it.
+
+**What stays on your Mac.** Your location, settings and saved map are kept in your `Library` folder, and the logbook wherever you choose, until you delete them. **Clear Location and Data…** in Settings does that.
+
+**When your Mac moves.** Squawklet looks up where you are once, when you ask. If you turn on **Update when my Mac moves**, it looks again each time it opens or your Mac wakes, and the services can see the rough areas you visit. If you turn off its permission in System Settings, it stops and asks what to do.
+
+**What you share.** *Copy radar picture* draws the sky from the middle of that same approximate area, without the map, so it doesn't show where you live. A screenshot of the app does show your real surroundings, and so does the logbook, so take care where you post them.
 
 ## For developers
 
