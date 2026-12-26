@@ -60,11 +60,13 @@ final class AppModel: NSObject, ObservableObject {
     /// The compass direction at the top of the radar.
     @Published var up: Double { didSet { defaults.set(up, forKey: "up") } }
     @Published var theme: ColorTheme { didSet { Phosphor.palette.theme = theme; defaults.set(theme.rawValue, forKey: "theme") } }
+    /// The other look: a tilted, see-through radar in red.
+    @Published var firehawks: Bool { didSet { Phosphor.palette.firehawks = firehawks; defaults.set(firehawks, forKey: "firehawks") } }
     @Published var textSize: TextSize { didSet { TextSize.now = textSize; defaults.set(textSize.rawValue, forKey: "textSize") } }
     /// Increase Contrast is on in System Settings.
     @Published private(set) var strongContrast = false { didSet { Phosphor.palette.strong = strongContrast } }
     /// Changes whenever everything has to be drawn afresh.
-    var look: String { "\(theme.rawValue) \(textSize.rawValue) \(strongContrast)" }
+    var look: String { "\(theme.rawValue) \(firehawks) \(textSize.rawValue) \(strongContrast)" }
     @Published var ping: Bool { didSet { defaults.set(ping, forKey: "ping"); if ping { sound?.play() } } }
     @Published var shortcut: Bool { didSet { defaults.set(shortcut, forKey: "shortcut"); setHotKey() } }
     @Published var shortcutKeys: Shortcut {
@@ -179,6 +181,9 @@ final class AppModel: NSObject, ObservableObject {
         let colors = ColorTheme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .green
         theme = colors
         Phosphor.palette.theme = colors
+        let other = defaults.bool(forKey: "firehawks")
+        firehawks = other
+        Phosphor.palette.firehawks = other
         let size = TextSize(rawValue: defaults.double(forKey: "textSize")) ?? .standard
         textSize = size
         TextSize.now = size

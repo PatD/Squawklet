@@ -82,6 +82,31 @@ enum Snapshot {
         model.setPlanes([trouble, planes[1]])
         model.showDemoStation()
         save(PanelView(model: model, previewing: true), "emergency-and-station")
+        model.firehawks = true
+        save(PanelView(model: model, previewing: true), "firehawks-emergency")
+        model.setPlanes(planes); model.setTrails(Demo.trails(planes))
+        save(PanelView(model: model, previewing: true), "firehawks")
+        if let shared = model.sharedRadar() { save(RadarView(model: model, running: false, picture: shared).background(Phosphor.screen), "firehawks-shared-picture") }
+        model.zoom = 15
+        model.up = 30
+        model.mapOn = true
+        model.showDemoHistory()
+        save(PanelView(model: model, previewing: true, previewingToday: true), "firehawks-map-and-today")
+        model.mapOn = false
+        model.up = 0
+        save(RadarWindow(model: model, previewing: true).frame(width: 680, height: 580), "firehawks-window")
+        model.textSize = .largest
+        save(PanelView(model: model, previewing: true), "firehawks-largest-text")
+        model.textSize = .standard
+        model.zoom = nil
+        model.showStrongContrast(true)
+        save(PanelView(model: model, previewing: true), "firehawks-increase-contrast")
+        model.showStrongContrast(false)
+        model.setPlanes([planes[3]])
+        save(PanelView(model: model, previewing: true), "firehawks-quiet")
+        save(Paused(model: model).frame(width: 340).foregroundStyle(Phosphor.bright).background(Phosphor.screen), "firehawks-paused")
+        model.firehawks = false
+        model.showDown(.noNetwork)
         save(Welcome(model: model).frame(width: 340).foregroundStyle(Phosphor.bright).background(Phosphor.screen), "welcome")
         let items: [MenuBarImage.Content] = [
             .setup, .quiet, .plane("DL", second: nil, more: 0, heading: 285, small: false), .plane("DL", second: nil, more: 2, heading: 285, small: false),

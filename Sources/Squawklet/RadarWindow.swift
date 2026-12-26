@@ -18,11 +18,11 @@ struct RadarWindow: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 if model.home == nil {
-                    Text("Set your location from the menu bar first").font(.system(size: pt(13))).foregroundStyle(Phosphor.soft)
+                    Text("Set your location from the menu bar first").font(face(pt(13))).foregroundStyle(Phosphor.soft)
                 } else if model.place.isPaused {
-                    Text("Paused, because location is turned off. Click the plane in the menu bar.").font(.system(size: pt(13))).foregroundStyle(Phosphor.soft)
+                    Text("Paused, because location is turned off. Click the plane in the menu bar.").font(face(pt(13))).foregroundStyle(Phosphor.soft)
                 } else if model.pause.isOn {
-                    Text(Resting.detail(model.pause)).font(.system(size: pt(13))).foregroundStyle(Phosphor.soft)
+                    Text(Resting.detail(model.pause)).font(face(pt(13))).foregroundStyle(Phosphor.soft)
                     Button("Resume Updates") { model.resumeUpdates() }.padding(.top, 8)
                 } else {
                     RadarView(model: model, running: visible || previewing, magnify: magnify)
@@ -34,7 +34,7 @@ struct RadarWindow: View {
         }
         .frame(minWidth: max(400, RadarView.size.width * pt(1)), minHeight: max(360, (RadarView.size.height + Self.caption) * pt(1)))
         .foregroundStyle(Phosphor.bright)
-        .background(Phosphor.screen)
+        .background(Backdrop(solid: previewing || model.drawingSnapshot))
         .environment(\.colorScheme, .dark)
         .background(WindowWatcher(found: { found in
             found?.collectionBehavior.insert(.fullScreenPrimary)
@@ -50,19 +50,19 @@ struct RadarWindow: View {
     private func caption(_ s: CGFloat) -> some View {
         HStack(spacing: 12) {
             if model.pause.isOn {
-                Text("Updates paused").font(.system(size: 16 * s, weight: .semibold))
+                Text("Updates paused").font(face(16 * s, .semibold))
             } else if let contact = model.chosen {
                 let flight = model.flight(contact)
-                Tile(flight.code, scale: s)
+                Tile(flight.code, scale: s, chosen: true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(flight.title).font(.system(size: 16 * s, weight: .semibold)).lineLimit(1)
-                    Text(detail(contact, flight)).font(.system(size: 12 * s)).foregroundStyle(Phosphor.soft).lineLimit(2)
+                    Text(flight.title).font(face(16 * s, .semibold)).lineLimit(1)
+                    Text(detail(contact, flight)).font(face(12 * s)).foregroundStyle(Phosphor.soft).lineLimit(2)
                 }
             } else {
-                Text("Nothing overhead").font(.system(size: 16 * s, weight: .semibold))
+                Text("Nothing overhead").font(face(16 * s, .semibold))
             }
             Spacer()
-            Button("Full Screen") { window?.toggleFullScreen(nil) }.buttonStyle(.plain).underline().font(.system(size: 12 * s)).foregroundStyle(Phosphor.soft)
+            Button("Full Screen") { window?.toggleFullScreen(nil) }.buttonStyle(.plain).underline().font(face(12 * s)).foregroundStyle(Phosphor.soft)
         }
         .padding(.horizontal, 20)
     }

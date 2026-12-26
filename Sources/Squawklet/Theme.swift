@@ -29,11 +29,14 @@ enum Phosphor {
     static var green: Color { color(palette.main) }
     static var soft: Color { color(palette.soft) }
     static var line: Color { green.opacity(palette.line) }
-    static var tile: Color { green.opacity(0.13) }
+    static var tile: Color { green.opacity(palette.firehawks ? 0.22 : 0.13) }
+    /// Buttons that open something, such as Today.
+    static var action: Color { palette.firehawks ? green.opacity(0.5) : tile }
+    static var plane: Color { color(palette.plane) }
     static var screen: Color { color(palette.screen) }
     /// The chosen plane, which has to stand apart from the theme colour.
-    static var pick: Color { palette.theme == .amber ? Color(red: 0.55, green: 0.90, blue: 1.0) : Color(red: 1.0, green: 0.78, blue: 0.33) }
-    static let red = Color(red: 1.0, green: 0.36, blue: 0.32)
+    static var pick: Color { color(palette.chosen) }
+    static var red: Color { color(palette.trouble) }
 }
 
 /// As tall as its contents up to a limit, then it scrolls. At larger text sizes the panel could otherwise run off the screen.

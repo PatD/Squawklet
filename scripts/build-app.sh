@@ -20,7 +20,7 @@ else
   cp "$(swift build -c release --show-bin-path)/Squawklet" "$app/Contents/MacOS/Squawklet"
 fi
 
-cp -R Resources/Data Resources/AppIcon.icns "$app/Contents/Resources/"
+cp -R Resources/Data Resources/Fonts Resources/AppIcon.icns "$app/Contents/Resources/"
 sed "s/__VERSION__/$version/" Resources/Info.plist > "$app/Contents/Info.plist"
 # The symbols would otherwise name the folder it was built in, and with it the person who built it.
 strip -S -x "$app/Contents/MacOS/Squawklet"

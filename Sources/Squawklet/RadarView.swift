@@ -17,9 +17,15 @@ struct RadarView: View {
     /// Where the pointer is on the scope, and the button it's on, so each can say what it is.
     @ViewState private var pointer: CGPoint?
     @ViewState private var button: String?
-    static let size = CGSize(width: 340, height: 244)
-    private static let reach: CGFloat = 104
-    private static let turn = 5.0
+    static var size: CGSize { CGSize(width: 340, height: Phosphor.palette.firehawks ? header + 262 : 244) }
+    static let turn = 5.0
+    /// Screaming Firehawks mode has a row above the scope for its buttons. A picture to share has none.
+    static let header: CGFloat = 44
+    var tilted: Bool { Phosphor.palette.firehawks }
+    var top: CGFloat { tilted && picture == nil ? Self.header : 0 }
+    var size: CGSize { CGSize(width: Self.size.width, height: Self.size.height - (tilted ? Self.header - top : 0)) }
+    var reach: CGFloat { tilted ? CGFloat(Tilt.reach) : 104 }
+    var squash: CGFloat { tilted ? CGFloat(Tilt.squash) : 1 }
 
     var body: some View {
         Group {
@@ -31,7 +37,7 @@ struct RadarView: View {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: !running)) { scope(at: $0.date, still: false) }
             }
         }
-        .frame(width: Self.size.width * magnify, height: Self.size.height * magnify)
+        .frame(width: size.width * magnify, height: size.height * magnify)
         .contentShape(Rectangle())
         .onTapGesture { point in pick(CGPoint(x: point.x / magnify, y: point.y / magnify)) }
         .gesture(DragGesture(minimumDistance: 8)
@@ -39,7 +45,7 @@ struct RadarView: View {
                 // Dragging around the middle turns the scope to match the view from your window.
                 let start = dragStart ?? model.up
                 dragStart = start
-                func angle(_ p: CGPoint) -> Double { atan2(Double(p.x / magnify - center.x), Double(center.y - p.y / magnify)) * 180 / .pi }
+                func angle(_ p: CGPoint) -> Double { atan2(Double(p.x / magnify - center.x), Double((center.y - p.y / magnify) / squash)) * 180 / .pi }
                 model.up = Geo.wrap(start - (angle(drag.location) - angle(drag.startLocation))).rounded()
             }
             .onEnded { _ in dragStart = nil })
@@ -65,11 +71,11 @@ struct RadarView: View {
     // MARK: What's under the pointer
 
     /// Buttons and labels grow with the text size, and a little with the radar window.
-    private var labelScale: CGFloat { max(pt(1), min(sqrt(magnify), 2)) }
+    var labelScale: CGFloat { max(pt(1), min(sqrt(magnify), 2)) }
 
     /// Our own labels, because system tooltips don't reliably appear in a menu bar panel.
     @ViewBuilder private var hint: some View {
-        let width = Self.size.width * magnify, height = Self.size.height * magnify, s = labelScale
+        let width = size.width * magnify, height = size.height * magnify, s = labelScale
         if let button {
             // Just inside the row of buttons it belongs to, on the same side.
             label(button).padding(.horizontal, 8).padding(.vertical, 12 + 22 * s)
@@ -77,13 +83,13 @@ struct RadarView: View {
         } else if let pointer, let found = thing(at: pointer) {
             // Above the symbol, or below it near the top, and kept inside the sides.
             let x = min(max(found.at.x * magnify, 110 * s), width - 110 * s)
-            let gap = 12 * magnify + 18 * s, y = found.at.y * magnify + (found.at.y < 50 ? gap : -gap)
+            let gap = 12 * magnify + 18 * s, y = found.at.y * magnify + (found.at.y < top + 50 ? gap : -gap)
             label(found.text).frame(width: 220 * s).position(x: x, y: y).frame(width: width, height: height)
         }
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).font(.system(size: 11 * labelScale, weight: .medium)).multilineTextAlignment(.center)
+        Text(text).font(face(11 * labelScale, .medium)).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(Phosphor.bright)
             .padding(.horizontal, 8).padding(.vertical, 4)
@@ -94,6 +100,7 @@ struct RadarView: View {
     }
 
     private static func corner(_ button: String) -> Alignment {
+        if Phosphor.palette.firehawks { return .topTrailing }
         if button.hasPrefix("Zoom") { return .bottomLeading }
         return button.hasPrefix("Open") ? .topTrailing : .topLeading
     }
@@ -116,12 +123,12 @@ struct RadarView: View {
                                 chosen: contact.id == model.chosen?.id, choose: { model.selected = contact.id }))
         }
         for contact in model.onScope {
-            add(contact, at: point(miles: min(contact.miles, model.scale), bearing: contact.bearing),
+            add(contact, at: spot(contact),
                 text: "\(model.flight(contact).title)\n\(PlaneKind(contact.aircraft).title) · \(Self.away(contact))")
         }
         // Emergencies too far for the scope sit on its rim.
         for contact in model.sky.emergencies where contact.miles > model.scale && !found.contains(where: { $0.id == "plane " + contact.id }) {
-            add(contact, at: point(miles: model.scale, bearing: contact.bearing), text: "Emergency: \(model.flight(contact).title)\n\(Self.away(contact))")
+            add(contact, at: spot(contact), text: "Emergency: \(model.flight(contact).title)\n\(Self.away(contact))")
         }
         for next in model.sky.approaching.filter({ $0.contact.miles > model.scale }).prefix(3) where !found.contains(where: { $0.id == "plane " + next.contact.id }) {
             add(next.contact, at: point(miles: model.scale * 0.9, bearing: next.contact.bearing), before: "Heading your way: ",
@@ -129,7 +136,7 @@ struct RadarView: View {
         }
         for (station, sat) in model.stationsAbove {
             let up = Int(sat.elevation.rounded())
-            found.append(Symbol(id: "station " + station.name, at: point(miles: model.scale * (90 - sat.elevation) / 90, bearing: sat.bearing),
+            found.append(Symbol(id: "station " + station.name, at: place(sat),
                                 text: "\(station.name) space station\n\(up)° up",
                                 spoken: "\(station.name) space station, \(Spoken.direction(sat.bearing)), \(up) degrees up", within: 12))
         }
@@ -176,7 +183,11 @@ struct RadarView: View {
         String(format: "%.1f mi ", contact.miles) + Geo.compass(contact.bearing)
     }
 
-    private var controls: some View {
+    @ViewBuilder private var controls: some View {
+        if tilted { bar } else { corners }
+    }
+
+    private var corners: some View {
         VStack {
             HStack {
                 key(model.mapOn ? "map.fill" : "map", model.mapOn ? "Hide map lines" : "Show map lines") { model.toggleMap() }
@@ -195,11 +206,11 @@ struct RadarView: View {
         .padding(8)
     }
 
-    private func key(_ symbol: String, _ name: String, on: Bool = false, _ action: @escaping () -> Void) -> some View {
+    func key(_ symbol: String, _ name: String, on: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 11 * labelScale)).foregroundStyle(on ? Phosphor.bright : Phosphor.soft)
-                .frame(width: 22 * labelScale, height: 22 * labelScale).background(Phosphor.tile, in: Circle())
-                .overlay { if button == name { Circle().stroke(Phosphor.bright, lineWidth: 1) } }
+                .frame(width: 22 * labelScale, height: 22 * labelScale).background(Phosphor.tile, in: Phosphor.round)
+                .overlay { if button == name { Phosphor.round.stroke(Phosphor.bright, lineWidth: 1) } else if tilted { Phosphor.round.stroke(Phosphor.green.opacity(0.6), lineWidth: 1) } }
         }
         .buttonStyle(.plain).accessibilityLabel(name)
         .onHover { over in
@@ -210,18 +221,32 @@ struct RadarView: View {
         .onDisappear { if button == name { button = nil } }
     }
 
-    private var palette: Palette { Phosphor.palette }
+    var palette: Palette { Phosphor.palette }
 
-    private var center: CGPoint { CGPoint(x: Self.size.width / 2, y: Self.size.height / 2) }
+    var center: CGPoint { CGPoint(x: size.width / 2, y: tilted ? top + 190 : size.height / 2) }
 
-    private func point(miles: Double, bearing: Double) -> CGPoint {
-        let r = CGFloat(miles / model.scale) * Self.reach, a = CGFloat((bearing - model.up) * .pi / 180)
+    func point(miles: Double, bearing: Double, feet: Double? = nil) -> CGPoint {
+        if tilted {
+            let off = Tilt.offset(miles: miles, bearing: bearing, up: model.up, scale: model.scale, feet: feet)
+            return CGPoint(x: center.x + CGFloat(off.x), y: center.y + CGFloat(off.y))
+        }
+        let r = CGFloat(miles / model.scale) * reach, a = CGFloat((bearing - model.up) * .pi / 180)
         return CGPoint(x: center.x + r * sin(a), y: center.y - r * cos(a))
+    }
+
+    /// Where a plane is drawn. Beyond the scope it sits on the rim.
+    func spot(_ contact: Contact) -> CGPoint {
+        point(miles: min(contact.miles, model.scale), bearing: contact.bearing, feet: contact.aircraft.altitudeFeet)
+    }
+
+    /// Stations are hundreds of miles up, so they're placed by height in the sky: straight up is the middle.
+    func place(_ sat: SkyPoint) -> CGPoint {
+        point(miles: model.scale * (90 - sat.elevation) / 90, bearing: sat.bearing, feet: Tilt.ceiling)
     }
 
     private func pick(_ tap: CGPoint) {
         let near = model.onScope.map { c -> (String, CGFloat) in
-            let p = point(miles: min(c.miles, model.scale), bearing: c.bearing)
+            let p = spot(c)
             return (c.id, hypot(p.x - tap.x, p.y - tap.y))
         }.min { $0.1 < $1.1 }
         if let near, near.1 < 26 { model.selected = near.0; return }
@@ -239,17 +264,18 @@ struct RadarView: View {
             var context = base
             context.scaleBy(x: magnify, y: magnify)
             let sweep = Geo.wrap(time.timeIntervalSinceReferenceDate / Self.turn * 360)
-            drawDial(context, sweep: still ? nil : sweep)
+            if tilted { drawTiltedDial(context, sweep: still ? nil : sweep) } else { drawDial(context, sweep: still ? nil : sweep) }
             if model.mapOn, picture == nil { drawMap(context) }
             if model.airportsOn, picture == nil { drawAirfields(context) }
-            drawPlanes(context, time: time, sweep: still ? nil : sweep)
+            if tilted { drawTiltedPlanes(context, time: time, sweep: still ? nil : sweep) } else { drawPlanes(context, time: time, sweep: still ? nil : sweep) }
+            drawInbound(context, time: time, still: still)
             drawTroubleAndStations(context, time: time, still: still)
             drawSanta(context, time: time)
             // Scan lines, very faint. They darken everything a little, so not with Increase Contrast.
-            guard !palette.strong else { return }
+            guard !palette.strong, !tilted else { return }
             var lines = Path()
-            for y in stride(from: 0.5, to: Self.size.height, by: 3) {
-                lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: Self.size.width, y: y))
+            for y in stride(from: 0.5, to: size.height, by: 3) {
+                lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: size.width, y: y))
             }
             context.stroke(lines, with: .color(.black.opacity(0.22)), lineWidth: 1)
         }
@@ -282,7 +308,7 @@ struct RadarView: View {
             }
         }
         if let (field, at) = chosen {
-            let x = min(max(at.x, 90), Self.size.width - 90)
+            let x = min(max(at.x, 90), size.width - 90)
             write(context, field.name, at: CGPoint(x: x, y: at.y + 12), color: Phosphor.bright, bold: true)
         }
     }
@@ -293,15 +319,15 @@ struct RadarView: View {
             return
         }
         var c = context
-        c.clip(to: circle(Self.reach))
-        let k = Self.reach / CGFloat(model.scale)
-        let place = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: CGFloat(-model.up * .pi / 180)).scaledBy(x: k, y: k)
+        c.clip(to: rim)
+        let k = reach / CGFloat(model.scale)
+        let place = CGAffineTransform(translationX: center.x, y: center.y).scaledBy(x: 1, y: squash).rotated(by: CGFloat(-model.up * .pi / 180)).scaledBy(x: k, y: k)
         c.stroke(map.roads.applying(place), with: .color(Phosphor.green.opacity(palette.road)), lineWidth: 1)
         c.stroke(map.runways.applying(place), with: .color(Phosphor.green.opacity(palette.runway)), lineWidth: 2)
         var labelled: [CGPoint] = []
         for town in map.towns where labelled.count < 5 {
             let at = town.at.applying(place)
-            guard hypot(at.x - center.x, at.y - center.y) < Self.reach - 14,
+            guard hypot(at.x - center.x, (at.y - center.y) / squash) < reach - 14,
                   !labelled.contains(where: { abs($0.x - at.x) < 56 && abs($0.y - at.y) < 14 }) else { continue }
             labelled.append(at)
             c.fill(circle(1.5, at: at), with: .color(Phosphor.soft.opacity(palette.town)))
@@ -309,16 +335,24 @@ struct RadarView: View {
         }
     }
 
-    private func circle(_ r: CGFloat, at c: CGPoint? = nil) -> Path {
+    /// The edge of the scope, on the ground.
+    private var rim: Path { ground(reach) }
+
+    /// A circle around you, lying on the ground.
+    func ground(_ r: CGFloat) -> Path {
+        Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r * squash, width: 2 * r, height: 2 * r * squash))
+    }
+
+    func circle(_ r: CGFloat, at c: CGPoint? = nil) -> Path {
         let c = c ?? center
         return Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
     }
 
     private func drawDial(_ context: GraphicsContext, sweep: Double?) {
-        context.fill(circle(Self.reach), with: .radialGradient(
-            Gradient(colors: [Phosphor.green.opacity(0.13), Phosphor.green.opacity(0.03)]), center: center, startRadius: 0, endRadius: Self.reach))
+        context.fill(circle(reach), with: .radialGradient(
+            Gradient(colors: [Phosphor.green.opacity(0.13), Phosphor.green.opacity(0.03)]), center: center, startRadius: 0, endRadius: reach))
         if let sweep {
-            context.fill(circle(Self.reach), with: .conicGradient(
+            context.fill(circle(reach), with: .conicGradient(
                 Gradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.7),
                                  .init(color: Phosphor.green.opacity(0.10), location: 0.88), .init(color: Phosphor.green.opacity(palette.sweep), location: 1)]),
                 center: center, angle: .degrees(sweep - 90)))
@@ -328,10 +362,10 @@ struct RadarView: View {
             context.stroke(hand, with: .color(Phosphor.green.opacity(0.9)), lineWidth: 1.2)
         }
         if model.scale > model.radius + 0.5 {
-            context.stroke(circle(Self.reach * CGFloat(model.radius / model.scale)), with: .color(Phosphor.green.opacity(0.45)),
+            context.stroke(circle(reach * CGFloat(model.radius / model.scale)), with: .color(Phosphor.green.opacity(0.45)),
                            style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
         }
-        for i in 1...3 { context.stroke(circle(Self.reach * CGFloat(i) / 3), with: .color(Phosphor.line.opacity(i == 3 ? 2 : 1)), lineWidth: 1) }
+        for i in 1...3 { context.stroke(circle(reach * CGFloat(i) / 3), with: .color(Phosphor.line.opacity(i == 3 ? 2 : 1)), lineWidth: 1) }
         var cross = Path(), ticks = Path()
         for b in stride(from: 0.0, to: 360, by: 90) { cross.move(to: center); cross.addLine(to: point(miles: model.scale, bearing: b)) }
         for b in stride(from: 0.0, to: 360, by: 10) {
@@ -345,7 +379,7 @@ struct RadarView: View {
             write(context, letter, at: point(miles: model.scale * 1.115, bearing: b), color: Phosphor.soft)
         }
         write(context, "\(Int(model.scale.rounded())) mi", at: CGPoint(x: center.x + 98, y: center.y + 92), color: Phosphor.soft)
-        if picture != nil { write(context, "approximate", at: CGPoint(x: 8, y: Self.size.height - 10), color: Phosphor.soft, anchor: .leading) }
+        if picture != nil { write(context, "approximate", at: CGPoint(x: 8, y: size.height - 10), color: Phosphor.soft, anchor: .leading) }
         context.fill(circle(2.5), with: .color(Phosphor.bright))
     }
 
@@ -353,7 +387,7 @@ struct RadarView: View {
         guard let home = picture?.home ?? model.home else { return }
         let sky = picture?.sky ?? model.sky, chosen = picture == nil ? model.chosen?.id : picture?.chosen
         var clipped = context
-        clipped.clip(to: circle(Self.reach))
+        clipped.clip(to: circle(reach))
         let list = sky.onScope(model.scale)
         for old in list {
             let contact = Contact(old.aircraft, home: home, at: time)
@@ -386,11 +420,16 @@ struct RadarView: View {
             write(context, model.flight(contact).code, at: CGPoint(x: x, y: at.y - 6), color: color.opacity(max(glow, 0.85)), anchor: anchor, bold: true)
             if let level { write(context, level, at: CGPoint(x: x, y: at.y + 6), color: Phosphor.soft, anchor: anchor) }
         }
-        // Planes on their way sit just inside the rim, pointing in.
+    }
+
+    /// Planes on their way sit just inside the rim, pointing in.
+    private func drawInbound(_ context: GraphicsContext, time: Date, still: Bool) {
+        guard let home = picture?.home ?? model.home else { return }
+        let sky = picture?.sky ?? model.sky
         for next in sky.approaching.filter({ $0.contact.miles > model.scale }).prefix(3) {
             let contact = Contact(next.contact.aircraft, home: home, at: time)
             let at = point(miles: model.scale * 0.9, bearing: contact.bearing)
-            let blink = sweep == nil || time.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) < 0.8
+            let blink = still || time.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) < 0.8
             var arrow = Path()
             arrow.move(to: CGPoint(x: 0, y: -5)); arrow.addLine(to: CGPoint(x: 4, y: 4)); arrow.addLine(to: CGPoint(x: -4, y: 4)); arrow.closeSubpath()
             let turned = arrow.applying(CGAffineTransform(translationX: at.x, y: at.y).rotated(by: ((contact.aircraft.track ?? 0) - model.up) * .pi / 180))
@@ -402,15 +441,14 @@ struct RadarView: View {
         let pulse = still ? 0.5 : time.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
         for contact in (picture?.sky ?? model.sky).emergencies {
             // Beyond the radius it sits on the rim, in the right direction.
-            let at = point(miles: min(contact.miles, model.scale), bearing: contact.bearing)
+            let at = spot(contact)
             context.stroke(circle(10 + 10 * pulse, at: at), with: .color(Phosphor.red.opacity(1 - pulse * 0.8)), lineWidth: 1.5)
             if contact.miles > model.scale {
                 context.fill(PlaneShape.path(PlaneKind(contact.aircraft), heading: (contact.aircraft.track ?? 0) - model.up, at: at), with: .color(Phosphor.red))
             }
         }
-        // Stations are hundreds of miles up, so they're placed by height in the sky: straight up is the middle.
         for (station, sat) in picture?.stations ?? model.stationsAbove {
-            let at = point(miles: model.scale * (90 - sat.elevation) / 90, bearing: sat.bearing)
+            let at = place(sat)
             context.fill(PlaneShape.station(at: at, scale: 0.9), with: .color(Phosphor.bright.opacity(sat.visible ? 1 : 0.55)))
             write(context, station.name, at: CGPoint(x: at.x, y: at.y - 13), color: Phosphor.bright, bold: true)
         }
@@ -420,8 +458,8 @@ struct RadarView: View {
     private func drawSanta(_ context: GraphicsContext, time: Date) {
         guard let spot = Santa.position(at: time) else { return }
         var c = context
-        c.clip(to: circle(Self.reach))
-        c.translateBy(x: center.x + CGFloat(spot.x) * Self.reach, y: center.y + CGFloat(spot.y) * Self.reach)
+        c.clip(to: tilted ? Path(CGRect(x: 0, y: top, width: size.width, height: size.height - top)) : rim)
+        c.translateBy(x: center.x + CGFloat(spot.x) * reach, y: center.y + CGFloat(spot.y) * reach * squash - (tilted ? 60 : 0))
         c.addFilter(.shadow(color: Phosphor.bright.opacity(0.8), radius: 3))
 
         var sleigh = Path()
@@ -473,7 +511,7 @@ struct RadarView: View {
         return p
     }
 
-    private func write(_ context: GraphicsContext, _ s: String, at p: CGPoint, color: Color, anchor: UnitPoint = .center, bold: Bool = false) {
-        context.draw(Text(s).font(.system(size: 10.5, weight: bold ? .bold : .medium, design: .monospaced)).foregroundColor(color), at: p, anchor: anchor)
+    func write(_ context: GraphicsContext, _ s: String, at p: CGPoint, color: Color, anchor: UnitPoint = .center, bold: Bool = false) {
+        context.draw(Text(s).font(face(tilted ? 11.5 : 10.5, bold ? .bold : .medium, design: .monospaced)).foregroundColor(color), at: p, anchor: anchor)
     }
 }
