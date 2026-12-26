@@ -35,7 +35,7 @@ struct PanelView: View {
         }
         .frame(width: pt(340))
         .foregroundStyle(Phosphor.bright)
-        .background(Phosphor.screen)
+        .background(Backdrop(solid: previewing || model.drawingSnapshot))
         .environment(\.colorScheme, .dark)
         .background(WindowWatcher(fitting: true) { visible = $0; model.window("panel", visible: $0) })
         // Colours and sizes are read all over, so a new look redraws everything.
@@ -56,15 +56,15 @@ struct PanelView: View {
     private func alarm(_ contact: Contact) -> some View {
         let flight = model.flight(contact), alert = contact.aircraft.alert
         let code = alert?.code.map { " · squawk \($0)" } ?? ""
-        return VStack(alignment: .leading, spacing: pt(1)) {
-            Text((alert?.title ?? "Emergency") + code).font(.system(size: pt(13), weight: .bold))
-            Text("\(flight.title) · \(Int(contact.miles.rounded())) mi \(Geo.compass(contact.bearing))").font(.system(size: pt(11)))
+        return VStack(alignment: .leading, spacing: snug(1)) {
+            Text((alert?.title ?? "Emergency") + code).font(face(pt(13), .bold))
+            Text("\(flight.title) · \(Int(contact.miles.rounded())) mi \(Geo.compass(contact.bearing))").font(face(pt(11)))
         }
         .foregroundStyle(Phosphor.screen)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, pt(12)).padding(.vertical, pt(6))
-        .background(Phosphor.red, in: RoundedRectangle(cornerRadius: pt(9)))
-        .padding(.horizontal, pt(8)).padding(.bottom, pt(4))
+        .background(Phosphor.red, in: Phosphor.box(9))
+        .padding(.horizontal, pt(8)).padding(.vertical, pt(Phosphor.palette.firehawks ? 8 : 0)).padding(.bottom, pt(4))
         .accessibilityElement(children: .combine)
     }
 
@@ -82,7 +82,7 @@ struct PanelView: View {
 
     private var santaLine: some View {
         Text("🎅 Santa is on the radar · all nose, no transponder")
-            .font(.system(size: pt(11.5))).lineLimit(1).minimumScaleFactor(0.87)
+            .font(face(pt(11.5))).lineLimit(1).minimumScaleFactor(0.87)
             .foregroundStyle(Phosphor.bright)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, pt(16)).padding(.vertical, pt(6)).frame(minHeight: pt(28))
@@ -95,7 +95,7 @@ struct PanelView: View {
                 context.fill(PlaneShape.station(at: CGPoint(x: size.width / 2, y: size.height / 2), scale: 0.8 * pt(1)), with: .color(Phosphor.soft))
             }
             .frame(width: pt(16), height: pt(12)).accessibilityHidden(true)
-            Text(stationText).font(.system(size: pt(11.5))).fixedSize(horizontal: false, vertical: true)
+            Text(stationText).font(face(pt(11.5))).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .foregroundStyle(model.stationsAbove.isEmpty ? Phosphor.soft : Phosphor.bright)
@@ -108,40 +108,43 @@ struct PanelView: View {
     @ViewBuilder private func details(_ contact: Contact) -> some View {
         let flight = model.flight(contact)
         VStack(alignment: .leading, spacing: pt(12)) {
-            HStack(spacing: pt(10)) {
-                Tile(flight.code)
-                VStack(alignment: .leading, spacing: pt(1)) {
-                    Text(flight.title).font(.system(size: pt(15), weight: .semibold))
-                    Text(flight.subtitle)
-                        .font(.system(size: pt(12))).foregroundStyle(Phosphor.soft)
-                }
-                .lineLimit(1)
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
-                if model.selected != nil {
-                    Button { model.clearSelection() } label: {
-                        Image(systemName: "xmark").font(.system(size: pt(10), weight: .bold)).foregroundStyle(Phosphor.soft)
-                            .frame(width: pt(22), height: pt(22)).background(Phosphor.tile, in: Circle())
+            VStack(alignment: .leading, spacing: pt(12)) {
+                HStack(spacing: pt(10)) {
+                    Tile(flight.code, chosen: true)
+                    VStack(alignment: .leading, spacing: snug(1)) {
+                        Text(flight.title).font(face(pt(15), .semibold))
+                        Text(flight.subtitle)
+                            .font(face(pt(12))).foregroundStyle(Phosphor.soft)
                     }
-                    .buttonStyle(.plain).help("Deselect this plane").accessibilityLabel("Deselect this plane")
+                    .lineLimit(1)
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 0)
+                    if model.selected != nil {
+                        Button { model.clearSelection() } label: {
+                            Image(systemName: "xmark").font(.system(size: pt(10), weight: .bold)).foregroundStyle(Phosphor.soft)
+                                .frame(width: pt(22), height: pt(22)).background(Phosphor.tile, in: Phosphor.round)
+                        }
+                        .buttonStyle(.plain).help("Deselect this plane").accessibilityLabel("Deselect this plane")
+                    }
+                }
+                if let leg = model.leg(contact) {
+                    RouteLine(leg: leg, contact: contact)
+                } else {
+                    Text(flight.isAirline ? "Route not known" : "No published route")
+                        .font(face(pt(13))).foregroundStyle(Phosphor.soft).frame(height: pt(40))
+                }
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: pt(3)) {
+                        Reading("Altitude", altitude(contact.aircraft))
+                        ClimbGraph(feet: model.climb(contact))
+                    }
+                    Spacer()
+                    Reading("Speed", contact.aircraft.speedMph.map { "\(Int($0.rounded())) mph" })
+                    Spacer()
+                    Reading("Where to look", Geo.compass(contact.bearing) + (contact.elevation.map { ", \(Int(max(0, $0).rounded()))° up" } ?? ""))
                 }
             }
-            if let leg = model.leg(contact) {
-                RouteLine(leg: leg, contact: contact)
-            } else {
-                Text(flight.isAirline ? "Route not known" : "No published route")
-                    .font(.system(size: pt(13))).foregroundStyle(Phosphor.soft).frame(height: pt(40))
-            }
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: pt(3)) {
-                    Reading("Altitude", altitude(contact.aircraft))
-                    ClimbGraph(feet: model.climb(contact))
-                }
-                Spacer()
-                Reading("Speed", contact.aircraft.speedMph.map { "\(Int($0.rounded())) mph" })
-                Spacer()
-                Reading("Where to look", Geo.compass(contact.bearing) + (contact.elevation.map { ", \(Int(max(0, $0).rounded()))° up" } ?? ""))
-            }
+            .modifier(ChosenFrame())
             extras(contact)
         }
         .padding(.horizontal, pt(16)).padding(.top, pt(8)).padding(.bottom, pt(10))
@@ -198,7 +201,7 @@ struct PanelView: View {
             }
             .buttonStyle(.plain).underline().padding(.top, pt(2))
         }
-        .font(.system(size: pt(11))).foregroundStyle(Phosphor.soft)
+        .font(face(pt(11))).foregroundStyle(Phosphor.soft)
     }
 
     private func copyPicture() {
@@ -230,21 +233,21 @@ struct PanelView: View {
 
     private var quiet: some View {
         VStack(spacing: pt(14)) {
-            VStack(spacing: pt(4)) {
-                Text(quietTitle).font(.system(size: pt(17), weight: .semibold))
-                Text(quietDetail).font(.system(size: pt(13))).foregroundStyle(Phosphor.soft)
+            VStack(spacing: snug(4)) {
+                Text(quietTitle).font(face(pt(17), .semibold))
+                Text(quietDetail).font(face(pt(13))).foregroundStyle(Phosphor.soft)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, pt(24))
             if model.isOffline {
                 Button("Try Now") { model.retryNow() }
-                    .buttonStyle(.plain).font(.system(size: pt(13), weight: .semibold))
+                    .buttonStyle(.plain).font(face(pt(13), .semibold))
                     .padding(.horizontal, pt(16)).frame(height: pt(28))
-                    .background(Phosphor.tile, in: Capsule())
+                    .background(Phosphor.tile, in: Phosphor.pill)
             }
             if !model.passed.isEmpty {
-                VStack(alignment: .leading, spacing: pt(2)) {
-                    Text("Earlier").font(.system(size: pt(11), weight: .semibold)).foregroundStyle(Phosphor.soft).padding(.leading, pt(16))
+                VStack(alignment: .leading, spacing: snug(2)) {
+                    Text("Earlier").font(face(pt(11), .semibold)).foregroundStyle(Phosphor.soft).padding(.leading, pt(16))
                     ForEach(model.passed) { p in
                         Row(code: p.flight.code, title: p.flight.title, detail: p.leg.map { "\($0.from.code) to \($0.to.code)" } ?? p.flight.subtitle,
                             right: ago(p.lastSeen), under: "").padding(.horizontal, pt(16)).frame(height: pt(46))
@@ -301,11 +304,11 @@ struct PanelView: View {
             }
             Spacer()
             Button("Today") { showToday.toggle() }
-                .buttonStyle(.plain).font(.system(size: pt(11), weight: .semibold))
-                .padding(.horizontal, pt(8)).frame(height: pt(22)).background(Phosphor.tile, in: Capsule())
+                .buttonStyle(.plain).font(face(pt(11), .semibold))
+                .padding(.horizontal, pt(8)).frame(height: pt(22)).background(Phosphor.action, in: Phosphor.pill)
             OptionsButton(model: model, previewing: previewing)
         }
-        .font(.system(size: pt(11)).monospacedDigit())
+        .font(face(pt(11)).monospacedDigit())
         .foregroundStyle(Phosphor.soft)
         .tint(Phosphor.soft)
         .padding(.leading, pt(16)).padding(.trailing, pt(8))
@@ -321,8 +324,8 @@ struct Resting: View {
 
     var body: some View {
         VStack(spacing: pt(12)) {
-            Text("Updates paused").font(.system(size: pt(17), weight: .semibold))
-            Text(Self.detail(model.pause)).font(.system(size: pt(13))).foregroundStyle(Phosphor.soft)
+            Text("Updates paused").font(face(pt(17), .semibold))
+            Text(Self.detail(model.pause)).font(face(pt(13))).foregroundStyle(Phosphor.soft)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             BigButton(title: "Resume Updates", filled: true) { model.resumeUpdates() }
             HStack {
@@ -385,12 +388,15 @@ struct OptionsButton: View {
 
 struct Tile: View {
     var code: String, scale: CGFloat
-    init(_ code: String, scale: CGFloat = pt(1)) { self.code = code; self.scale = scale }
+    /// The plane whose details are showing.
+    var chosen: Bool
+    init(_ code: String, scale: CGFloat = pt(1), chosen: Bool = false) { self.code = code; self.scale = scale; self.chosen = chosen }
     var body: some View {
         func pt(_ size: CGFloat) -> CGFloat { size * scale }
-        return Text(code).font(.system(size: pt(12.5), weight: .bold, design: .monospaced)).minimumScaleFactor(0.8).lineLimit(1)
+        return Text(code).font(face(pt(12.5), .bold, design: .monospaced)).minimumScaleFactor(0.8).lineLimit(1)
             .padding(.horizontal, pt(3)).frame(width: pt(42), height: pt(30))
-            .background(Phosphor.tile, in: RoundedRectangle(cornerRadius: pt(7)))
+            .foregroundStyle(chosen && Phosphor.palette.firehawks ? Phosphor.screen : Phosphor.bright)
+            .background(chosen && Phosphor.palette.firehawks ? Phosphor.pick : Phosphor.tile, in: Phosphor.box(7))
     }
 }
 
@@ -399,14 +405,14 @@ struct Row: View {
     var body: some View {
         HStack(spacing: pt(10)) {
             Tile(code)
-            VStack(alignment: .leading, spacing: pt(1)) {
-                Text(title).font(.system(size: pt(13), weight: .medium))
-                Text(detail).font(.system(size: pt(11))).foregroundStyle(Phosphor.soft)
+            VStack(alignment: .leading, spacing: snug(1)) {
+                Text(title).font(face(pt(13), .medium))
+                Text(detail).font(face(pt(11))).foregroundStyle(Phosphor.soft)
             }
             Spacer(minLength: pt(4))
-            VStack(alignment: .trailing, spacing: pt(1)) {
-                Text(right).font(.system(size: pt(13)))
-                if !under.isEmpty { Text(under).font(.system(size: pt(11))).foregroundStyle(Phosphor.soft) }
+            VStack(alignment: .trailing, spacing: snug(1)) {
+                Text(right).font(face(pt(13)))
+                if !under.isEmpty { Text(under).font(face(pt(11))).foregroundStyle(Phosphor.soft) }
             }
             .monospacedDigit()
         }
@@ -420,7 +426,7 @@ struct RowButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, pt(8)).frame(height: pt(46))
-            .background(Phosphor.green.opacity(configuration.isPressed ? 0.2 : hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: pt(9)))
+            .background(Phosphor.green.opacity(configuration.isPressed ? 0.2 : hovering ? 0.1 : 0), in: Phosphor.box(9))
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
     }
@@ -430,10 +436,11 @@ struct Reading: View {
     var name: String, value: String
     init(_ name: String, _ value: String?) { self.name = name; self.value = value ?? "Unknown" }
     var body: some View {
-        VStack(alignment: .leading, spacing: pt(2)) {
-            Text(name).font(.system(size: pt(11))).foregroundStyle(Phosphor.soft)
-            Text(value).font(.system(size: pt(13), weight: .medium, design: .monospaced))
+        VStack(alignment: .leading, spacing: snug(2)) {
+            Text(name).font(face(pt(11))).foregroundStyle(Phosphor.soft)
+            Text(value).font(face(pt(13), .medium, design: .monospaced))
         }
+        .modifier(ReadingRule())
         .accessibilityElement(children: .combine)
     }
 }
@@ -447,15 +454,8 @@ struct RouteLine: View {
         HStack(spacing: pt(12)) {
             end(leg.from, .leading)
             VStack(spacing: pt(3)) {
-                GeometryReader { g in
-                    let x = g.size.width * done, y = g.size.height / 2
-                    Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: g.size.width, y: y)) }
-                        .stroke(Phosphor.green.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
-                    Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: max(0, x - pt(11)), y: y)) }.stroke(Phosphor.green, lineWidth: 2)
-                    PlaneShape.path(small: false, heading: 90, at: CGPoint(x: x, y: y), scale: 0.85 * pt(1)).fill(Phosphor.pick)
-                }
-                .frame(height: pt(20))
-                Text(timeLeft).font(.system(size: pt(11))).foregroundStyle(Phosphor.soft).lineLimit(1).fixedSize()
+                if Phosphor.palette.firehawks { ProgressBlocks(done: done).frame(height: pt(20)) } else { track(done) }
+                Text(timeLeft).font(face(pt(11))).foregroundStyle(Phosphor.soft).lineLimit(1).fixedSize()
             }
             end(leg.to, .trailing)
         }
@@ -463,10 +463,21 @@ struct RouteLine: View {
         .accessibilityLabel("From \(leg.from.city) to \(leg.to.city), \(timeLeft)")
     }
 
+    private func track(_ done: Double) -> some View {
+        GeometryReader { g in
+            let x = g.size.width * done, y = g.size.height / 2
+            Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: g.size.width, y: y)) }
+                .stroke(Phosphor.green.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
+            Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: max(0, x - pt(11)), y: y)) }.stroke(Phosphor.green, lineWidth: 2)
+            PlaneShape.path(small: false, heading: 90, at: CGPoint(x: x, y: y), scale: 0.85 * pt(1)).fill(Phosphor.pick)
+        }
+        .frame(height: pt(20))
+    }
+
     private func end(_ airport: Airport, _ side: HorizontalAlignment) -> some View {
         VStack(alignment: side, spacing: 0) {
-            Text(airport.code).font(.system(size: pt(20), weight: .bold, design: .monospaced))
-            Text(airport.city).font(.system(size: pt(11))).foregroundStyle(Phosphor.soft).lineLimit(1).frame(maxWidth: pt(90), alignment: side == .leading ? .leading : .trailing)
+            Text(airport.code).font(face(pt(20), .bold, design: .monospaced))
+            Text(airport.city).font(face(pt(11))).foregroundStyle(Phosphor.soft).lineLimit(1).frame(maxWidth: pt(90), alignment: side == .leading ? .leading : .trailing)
         }
         .fixedSize(horizontal: true, vertical: false)
     }
@@ -494,8 +505,8 @@ struct Welcome: View {
                 context.fill(Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)), with: .color(Phosphor.bright))
             }
             .frame(width: pt(130), height: pt(130)).accessibilityHidden(true)
-            Text("See what’s flying over you").font(.system(size: pt(20), weight: .semibold))
-            Text(message).font(.system(size: pt(13))).foregroundStyle(Phosphor.soft).multilineTextAlignment(.center).lineSpacing(pt(2))
+            Text("See what’s flying over you").font(face(pt(20), .semibold))
+            Text(message).font(face(pt(13))).foregroundStyle(Phosphor.soft).multilineTextAlignment(.center).lineSpacing(pt(2))
                 .fixedSize(horizontal: false, vertical: true)
             if model.locationState == .denied {
                 big("Open System Settings", filled: true) {
@@ -506,7 +517,7 @@ struct Welcome: View {
                     .disabled(model.locationState == .asking)
             }
             big("Choose on a Map…", filled: false) { NSApp.activate(); openWindow(id: "map") }
-            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plain).font(.system(size: pt(12))).foregroundStyle(Phosphor.soft).padding(.top, pt(4))
+            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plain).font(face(pt(12))).foregroundStyle(Phosphor.soft).padding(.top, pt(4))
         }
         .padding(pt(28))
     }
@@ -526,9 +537,9 @@ struct BigButton: View {
     var title: String, filled: Bool, action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: pt(13), weight: .semibold)).frame(maxWidth: .infinity).frame(height: pt(34))
+            Text(title).font(face(pt(13), .semibold)).frame(maxWidth: .infinity).frame(height: pt(34))
                 .foregroundStyle(filled ? Phosphor.screen : Phosphor.bright)
-                .background(filled ? Phosphor.green : Phosphor.tile, in: Capsule())
+                .background(filled ? Phosphor.green : Phosphor.tile, in: Phosphor.pill)
         }
         .buttonStyle(.plain)
     }
@@ -541,14 +552,14 @@ struct Paused: View {
 
     var body: some View {
         VStack(spacing: pt(10)) {
-            Text("Paused").font(.system(size: pt(20), weight: .semibold))
+            Text("Paused").font(face(pt(20), .semibold))
             Text("Location is turned off for Squawklet, so it has stopped asking for planes. You can still use the spot it saved, or choose one on a map.")
-                .font(.system(size: pt(13))).foregroundStyle(Phosphor.soft).multilineTextAlignment(.center).lineSpacing(pt(2))
+                .font(face(pt(13))).foregroundStyle(Phosphor.soft).multilineTextAlignment(.center).lineSpacing(pt(2))
                 .fixedSize(horizontal: false, vertical: true)
             BigButton(title: "Use the Saved Spot", filled: true) { model.keepSpot() }
             BigButton(title: "Choose on a Map…", filled: false) { NSApp.activate(); openWindow(id: "map") }
             BigButton(title: "Clear My Location", filled: false) { model.clearLocation() }
-            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plain).font(.system(size: pt(12))).foregroundStyle(Phosphor.soft).padding(.top, pt(4))
+            Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plain).font(face(pt(12))).foregroundStyle(Phosphor.soft).padding(.top, pt(4))
         }
         .padding(pt(28))
     }

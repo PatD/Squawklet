@@ -25,7 +25,11 @@ struct SettingsView: View {
                 }
             }
             Section {
-                Choice(name: "Colors", value: $model.theme, title: \.title)
+                Toggle(isOn: $model.firehawks) {
+                    Text("Screaming Firehawks mode")
+                    Text("A tilted radar on dark red glass, showing how high each plane is")
+                }
+                Choice(name: "Colors", value: $model.theme, title: \.title).disabled(model.firehawks)
                 LabeledContent("Radar faces") {
                     Slider(value: $model.up, in: 0...345, step: 15).frame(width: pt(150))
                     Text(Geo.compass(model.up)).monospacedDigit().frame(width: pt(60), alignment: .trailing)

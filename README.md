@@ -15,6 +15,7 @@ It also tells you when you can see the **International Space Station** or China'
 - Helicopters, military planes, jumbos and gliders each have their own **shape**.
 - **Pop it out** into its own window for a second screen or full screen. Arrow keys step through the planes, and ⌃⌥S, or keys you choose in Settings, opens the window from anywhere.
 - Green, amber, blue or white **colors**, and an optional **ping** when a plane arrives.
+- **Screaming Firehawks mode**, in Settings, swaps the whole look for a tilted radar on dark red glass, where each plane stands at its height above the ground.
 - On December 24, watch for a certain sleigh.
 
 Click empty sky, the ✕ or Escape to let a plane go.
@@ -49,7 +50,7 @@ Because Apple hasn't checked it, only download Squawklet from this page. If you 
 
 - **VoiceOver** reads each plane, airport and space station on the radar, and can choose one.
 - **Text size** in Settings goes up to twice the usual size.
-- **Increase Contrast** and **Reduce Motion** in System Settings are followed.
+- **Increase Contrast**, **Reduce Motion** and **Reduce Transparency** in System Settings are followed.
 - The radar's shortcut can be changed. While VoiceOver is on, a shortcut with ⌃⌥ is turned off, because VoiceOver uses those keys.
 
 ## Where the data comes from
@@ -60,6 +61,7 @@ Because Apple hasn't checked it, only download Squawklet from this page. If you 
 - **Airports on the radar:** [OurAirports](https://ourairports.com) (public domain), included in the app.
 - **Map lines (optional):** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), from the Overpass service, fetched about once a month.
 - **Aircraft details:** year built comes with the live data; seats and sizes are typical published figures for common types, included in the app.
+- **Typeface in Screaming Firehawks mode:** [Saira](https://github.com/Omnibus-Type/Saira), under the [SIL Open Font License](Resources/Fonts/OFL.txt), included in the app.
 - **Space station orbits:** [CelesTrak](https://celestrak.org), fetched twice a day and saved, so predictions keep working offline for several days.
 
 ## Sky logbook

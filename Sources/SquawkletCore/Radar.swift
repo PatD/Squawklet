@@ -11,6 +11,27 @@ public enum Zoom {
     }
 }
 
+/// The radar seen from the side in Screaming Firehawks mode: a disc on the ground, with each plane standing over its spot at its height.
+public enum Tilt {
+    /// How flat the disc looks: 1 would be straight down.
+    public static let squash = 0.4
+    /// Points from the middle of the disc to its rim.
+    public static let reach = 156.0
+    /// Points up for every 1,000 feet.
+    public static let rise = 2.5
+    /// Planes above this are drawn at it.
+    public static let ceiling = 45_000.0
+
+    /// Points above its spot on the ground.
+    public static func lift(_ feet: Double?) -> Double { min(max(feet ?? 0, 0), ceiling) / 1000 * rise }
+
+    /// Where something is from the middle of the disc: x to the right, y down.
+    public static func offset(miles: Double, bearing: Double, up: Double, scale: Double, feet: Double? = nil) -> (x: Double, y: Double) {
+        let r = miles / scale * reach, a = Geo.rad(bearing - up)
+        return (r * sin(a), -r * cos(a) * squash - lift(feet))
+    }
+}
+
 /// Which silhouette to draw.
 public enum PlaneKind: Equatable, Sendable {
     case jet, small, jumbo, helicopter, military, glider
