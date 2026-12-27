@@ -56,6 +56,65 @@ final class PrivacyTests: XCTestCase {
         XCTAssertTrue(place.lookAgain())
     }
 
+    func testPreciseIsOptInAndNeverChangesWhatIsSent() {
+        var place = PlaceState()
+        XCTAssertFalse(place.isPrecise)
+        place.ask()
+        XCTAssertTrue(place.found(home, accuracy: 35))
+        XCTAssertEqual(place.home, home.stored)
+        XCTAssertNil(place.accuracy)
+        let usual = place.area!
+
+        place.setPrecise(true)
+        place.ask()
+        XCTAssertTrue(place.found(home, accuracy: 35))
+        XCTAssertEqual(place.home, home)
+        XCTAssertEqual(place.accuracy, 35)
+        XCTAssertEqual(place.area, usual)
+        XCTAssertEqual(FlightSource.adsbfi.url(near: place.area!), FlightSource.adsbfi.url(near: usual))
+        XCTAssertEqual(MapData.query(around: place.area!), MapData.query(around: usual))
+
+        let loaded = PlaceState(home: home, area: usual, fromMac: true, follows: false, isPrecise: true, accuracy: 35)
+        XCTAssertEqual(loaded.home, home)
+        XCTAssertEqual(loaded.accuracy, 35)
+        XCTAssertEqual(loaded.area, usual)
+    }
+
+    func testTurningPreciseOffForgetsTheExactSpot() {
+        var place = PlaceState()
+        place.setPrecise(true)
+        place.ask()
+        _ = place.found(home, accuracy: 35)
+        for turnOff in [{ $0.setPrecise(false) }, { $0.keepSpot() }] as [(inout PlaceState) -> Void] {
+            var off = place
+            turnOff(&off)
+            XCTAssertFalse(off.isPrecise)
+            XCTAssertEqual(off.home, home.stored)
+            XCTAssertNil(off.accuracy)
+        }
+        place.choose(home)
+        XCTAssertFalse(place.isPrecise)
+        XCTAssertEqual(place.home, home.stored)
+    }
+
+    func testTurningPreciseOffIgnoresItsLateAnswer() {
+        var place = PlaceState()
+        place.choose(Coordinate(45, -100))
+        place.setPrecise(true)
+        place.ask()
+        place.setPrecise(false)
+        XCTAssertFalse(place.found(home, accuracy: 35))
+        XCTAssertEqual(place.home, Coordinate(45, -100))
+
+        // With no home yet, the answer is still wanted, just not to the last decimal place.
+        var first = PlaceState()
+        first.setPrecise(true)
+        first.ask()
+        first.setPrecise(false)
+        XCTAssertTrue(first.found(home, accuracy: 35))
+        XCTAssertEqual(first.home, home.stored)
+    }
+
     func testLateAnswerDoesNotReplaceASpotChosenOnTheMap() {
         var place = PlaceState()
         place.ask()

@@ -86,6 +86,8 @@ There's no account, no analytics and no ads.
 
 **What stays on your Mac.** Your location, settings and saved map are kept in your `Library` folder, and the logbook wherever you choose, until you delete them. **Clear Location and Data…** in Settings does that.
 
+**Precise location.** Squawklet normally remembers your location to within about 250 feet. If you turn on **Precise location** in Settings, it asks your Mac for its best position and keeps that exactly, on your Mac only. What the services get is the same approximate position either way. Turning it off rounds the saved position again, and choosing a spot on a map turns it off.
+
 **When your Mac moves.** Squawklet looks up where you are once, when you ask. If you turn on **Update when my Mac moves**, it looks again each time it opens or your Mac wakes, and the services can see the rough areas you visit. If you turn off its permission in System Settings, it stops and asks what to do.
 
 **What you share.** *Copy radar picture* draws the sky from the middle of that same approximate area, without the map, so it doesn't show where you live. A screenshot of the app does show your real surroundings, and so does the logbook, so take care where you post them.
