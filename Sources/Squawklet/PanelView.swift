@@ -298,7 +298,11 @@ struct PanelView: View {
                 let age = max(0, Int(model.now.timeIntervalSince(updated)))
                 Text(age < 120 ? "Updated \(age) sec ago" : "Updated \(age / 60) min ago")
                 if case let .live(internet, receiver) = model.status {
-                    if let internet { Text("from"); Link(internet.rawValue, destination: internet.home).underline() }
+                    if let internet {
+                        Text("from")
+                        // A link can't be drawn in a picture.
+                        if previewing { Text(internet.rawValue).underline() } else { Link(internet.rawValue, destination: internet.home).underline() }
+                    }
                     if receiver { Text(internet == nil ? "from your receiver" : "+ receiver") }
                 }
             }

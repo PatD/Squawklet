@@ -61,7 +61,7 @@ final class AppModel: NSObject, ObservableObject {
     @Published var up: Double { didSet { defaults.set(up, forKey: "up") } }
     @Published var theme: ColorTheme { didSet { Phosphor.palette.theme = theme; defaults.set(theme.rawValue, forKey: "theme") } }
     /// The other look: a tilted, see-through radar in red.
-    @Published var firehawks: Bool { didSet { Phosphor.palette.firehawks = firehawks; defaults.set(firehawks, forKey: "firehawks") } }
+    @Published var firehawks: Bool { didSet { Phosphor.palette.firehawks = firehawks; defaults.set(firehawks, forKey: "firehawks"); drawItem() } }
     @Published var textSize: TextSize { didSet { TextSize.now = textSize; defaults.set(textSize.rawValue, forKey: "textSize") } }
     /// Increase Contrast is on in System Settings.
     @Published private(set) var strongContrast = false { didSet { Phosphor.palette.strong = strongContrast } }
@@ -196,6 +196,7 @@ final class AppModel: NSObject, ObservableObject {
             stations = StationTracker(saved: saved)
         }
         super.init()
+        drawItem()
         watchAccessibility()
         if demo { startDemo(); return }
         pause = UpdatePause(saved: (defaults.object(forKey: "pausedUntil") as? Double).map(Date.init(timeIntervalSinceReferenceDate:)), now: Date())
@@ -605,8 +606,10 @@ final class AppModel: NSObject, ObservableObject {
         }
         guard content != label else { return }
         label = content
-        menuBarImage = MenuBarImage.draw(content)
+        drawItem()
     }
+
+    private func drawItem() { menuBarImage = MenuBarImage.draw(label, hawk: firehawks) }
 
     private func updateStations(_ home: Coordinate, at time: Date) {
         stations.update(place: home, at: time)

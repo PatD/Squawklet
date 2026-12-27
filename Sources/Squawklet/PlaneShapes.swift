@@ -18,6 +18,23 @@ enum PlaneShape {
         return p
     }
 
+    /// A hawk with flames for feathers, for the menu bar in Screaming Firehawks mode.
+    static let hawk: Path = {
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: -7.6))
+        // Down one side and back up the other: x, y, then the bend on the way there.
+        let right: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (1.8, -4.2, 2.1, -7.2), (9.8, -8.2, 6, -4.4), (8.3, -3, 10, -4.6), (9.4, -2.8, 8.8, -2.9), (6.6, 0.2, 8.6, -0.6), (7.6, 0.8, 7.1, 0.5),
+            (2, 2.2, 5.8, 2.6), (3.8, 5.4, 2, 4), (3.4, 9, 3.6, 7.2), (1.5, 6.6, 2, 7.4), (0, 9.8, 0.75, 8.2)]
+        for (x, y, bx, by) in right { p.addQuadCurve(to: CGPoint(x: x, y: y), control: CGPoint(x: bx, y: by)) }
+        for i in right.indices.reversed() {
+            let end = i == 0 ? (0, -7.6) : (-right[i - 1].0, right[i - 1].1)
+            p.addQuadCurve(to: CGPoint(x: end.0, y: end.1), control: CGPoint(x: -right[i].2, y: right[i].3))
+        }
+        p.closeSubpath()
+        return p
+    }()
+
     /// A space station: a body between two pairs of solar panels.
     static func station(at center: CGPoint, scale: CGFloat = 1) -> Path {
         var p = Path()

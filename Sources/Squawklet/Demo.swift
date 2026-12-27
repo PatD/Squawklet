@@ -111,7 +111,24 @@ enum Snapshot {
         let items: [MenuBarImage.Content] = [
             .setup, .quiet, .plane("DL", second: nil, more: 0, heading: 285, small: false), .plane("DL", second: nil, more: 2, heading: 285, small: false),
             .plane("C172", second: nil, more: 0, heading: 180, small: true), .emergency("AA2437"), .plane("DL1432", second: "ATL›DEN", more: 0, heading: 285, small: false), .offline]
-        save(HStack(spacing: 18) { ForEach(items.indices, id: \.self) { Image(nsImage: MenuBarImage.draw(items[$0])).renderingMode(.template) } }
-            .foregroundStyle(.white).padding(.horizontal, 14).frame(height: 32).background(.black), "menubar")
+        for hawk in [false, true] {
+            save(HStack(spacing: 18) { ForEach(items.indices, id: \.self) { Image(nsImage: MenuBarImage.draw(items[$0], hawk: hawk)).renderingMode(.template) } }
+                .foregroundStyle(.white).padding(.horizontal, 14).frame(height: 32).background(.black), hawk ? "firehawks-menubar" : "menubar")
+        }
+
+        // The two looks side by side in the README.
+        let pair = AppModel(demo: true)
+        pair.drawingSnapshot = true
+        for hawks in [false, true] {
+            pair.firehawks = hawks
+            pair.setPlanes(planes); pair.setTrails(Demo.trails(planes))
+            pair.showDemoStation()
+            save(VStack(spacing: 0) {
+                HStack { Spacer(); Image(nsImage: pair.menuBarImage).renderingMode(.template).foregroundStyle(.white); Spacer() }
+                    .frame(width: 340, height: 28).background(Color(white: 0.2))
+                PanelView(model: pair, previewing: true)
+            }, hawks ? "readme-firehawks" : "readme-default")
+        }
+        pair.firehawks = false
     }
 }
