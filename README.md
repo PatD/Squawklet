@@ -15,7 +15,7 @@ It also tells you when you can see the **International Space Station** or China'
 - Helicopters, military planes, jumbos and gliders each have their own **shape**.
 - **Pop it out** into its own window for a second screen or full screen. Arrow keys step through the planes, and ⌃⌥S, or keys you choose in Settings, opens the window from anywhere.
 - Green, amber, blue or white **colors**, and an optional **ping** when a plane arrives.
-- **Screaming Firehawks mode**, in Settings, swaps the whole look for a tilted radar on dark red glass, where each plane stands at its height above the ground.
+- **Screaming Firehawks mode**, in Settings, swaps the whole look for a tilted radar on dark red glass, where each plane stands at its height above the ground. The plane in the menu bar becomes a fire hawk.
 - On December 24, watch for a certain sleigh.
 
 Click empty sky, the ✕ or Escape to let a plane go.
@@ -23,6 +23,20 @@ Click empty sky, the ✕ or Escape to let a plane go.
 Click a plane for whether it's climbing, how old and how big it is, and how often you've seen it. **Today** shows the day's count, the highest, the farthest traveled and the busiest hour.
 
 Free, with no account to make. Works on macOS 14 (Sonoma) or later.
+
+## Two looks
+
+Squawklet starts out as a green radar. Turn on **Screaming Firehawks mode** in Settings for the other look, and turn it off to go back.
+
+<table>
+<tr><th>Default</th><th>Screaming Firehawks mode</th></tr>
+<tr valign="top">
+<td><img src="docs/look-default.png" width="340" alt="The default look: a plane in the menu bar, and a green radar seen from above, with the chosen flight's details below it"></td>
+<td><img src="docs/look-firehawks.png" width="340" alt="Screaming Firehawks mode: a fire hawk in the menu bar, and a tilted red radar with each plane standing at its height, with the chosen flight's details in a blue frame below it"></td>
+</tr>
+</table>
+
+Both pictures show made-up planes.
 
 ## Install
 

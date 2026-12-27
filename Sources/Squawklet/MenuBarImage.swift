@@ -15,7 +15,8 @@ enum MenuBarImage {
         }
     }
 
-    static func draw(_ content: Content) -> NSImage {
+    /// `hawk` puts a fire hawk in place of the plane. It stays upright, because turned it's hard to make out this small.
+    static func draw(_ content: Content, hawk: Bool = false) -> NSImage {
         let height: CGFloat = 18
         var pieces: [(NSAttributedString, CGPoint)] = []
         var width: CGFloat = 18, alpha: CGFloat = 1, heading = 45.0, small = false, struck = false
@@ -69,7 +70,9 @@ enum MenuBarImage {
             cg.translateBy(x: 0, y: height)
             cg.scaleBy(x: 1, y: -1)
             cg.setFillColor(ink.cgColor)
-            cg.addPath(PlaneShape.path(small: small, heading: heading, at: CGPoint(x: 9, y: 9), scale: 0.88).cgPath)
+            let shape = hawk ? PlaneShape.hawk.applying(CGAffineTransform(translationX: 9, y: 8.2).scaledBy(x: 0.9, y: 0.9))
+                : PlaneShape.path(small: small, heading: heading, at: CGPoint(x: 9, y: 9), scale: 0.88)
+            cg.addPath(shape.cgPath)
             cg.fillPath()
             if struck {
                 cg.setStrokeColor(NSColor.black.cgColor)
