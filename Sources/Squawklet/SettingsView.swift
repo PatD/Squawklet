@@ -54,6 +54,10 @@ struct SettingsView: View {
                     Button("Choose on a Map…") { openWindow(id: "map") }
                 }
                 if model.locationState == .denied { Text("Location is turned off for Squawklet in System Settings.").foregroundStyle(.secondary).leftAligned() }
+                Toggle(isOn: $model.precise) {
+                    Text("Precise location")
+                    Text(preciseNote)
+                }
                 Toggle("Update when my Mac moves", isOn: $model.follows).disabled(model.home == nil)
                 LabeledContent("Saved on this Mac") {
                     Button("Clear Location") { model.clearLocation() }.disabled(model.home == nil)
@@ -62,7 +66,7 @@ struct SettingsView: View {
             } header: {
                 Text("Location").font(larger(.bold))
             } footer: {
-                Text("Your location stays on this Mac. An approximate position, an area about 7 miles across, goes to adsb.fi, or to adsb.lol if adsb.fi is down. If updating is on, that includes places you take your Mac. Choosing on a map uses Apple Maps, so Apple sees the area you look at.")
+                Text("Your location stays on this Mac, precise or not. An approximate position, an area about 7 miles across, goes to adsb.fi, or to adsb.lol if adsb.fi is down. If updating is on, that includes places you take your Mac. Choosing on a map uses Apple Maps, so Apple sees the area you look at.")
                     .font(.system(size: pt(10))).foregroundStyle(.secondary).leftAligned().padding(.horizontal, 10)
             }
             Section {
@@ -134,6 +138,16 @@ struct SettingsView: View {
         case .notALogbook: return "That file isn’t a Squawklet logbook, so nothing was added to it. Choose another file."
         case let .cannotWrite(why): return "Can’t write the logbook: \(why) New entries are waiting and will be retried."
         }
+    }
+
+    private var preciseNote: String {
+        guard model.precise else { return "Use this Mac’s exact position instead of one within about 250 feet" }
+        if model.locationState == .asking { return "Finding your exact position…" }
+        if let meters = model.place.accuracy {
+            let feet = max(10, Int((meters * 3.28084 / 10).rounded()) * 10)
+            return "Your Mac says it’s accurate to about \(feet.formatted()) feet"
+        }
+        return "Your Mac hasn’t given an exact position yet. Use My Location tries again."
     }
 
     private var receiverStatus: String {

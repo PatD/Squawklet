@@ -203,7 +203,6 @@ final class AppModel: NSObject, ObservableObject {
         loadHistory()
         loadPlace()
         locator.delegate = self
-        locator.desiredAccuracy = kCLLocationAccuracyHundredMeters
         // Before the first request goes out, in case location was turned off while the app wasn't running.
         permissionChanged()
         lookAgain()
@@ -304,7 +303,7 @@ final class AppModel: NSObject, ObservableObject {
         switch locator.authorizationStatus {
         case .notDetermined: locator.requestWhenInUseAuthorization()
         case .denied, .restricted: locationState = .denied
-        default: locator.requestLocation()
+        default: locate()
         }
         // Location Services can simply never answer; don't leave "Finding You…" up forever.
         locationTries += 1
@@ -313,6 +312,11 @@ final class AppModel: NSObject, ObservableObject {
             try? await Task.sleep(for: .seconds(30))
             if attempt == locationTries, locationState == .asking { locationState = home == nil ? .failed : .ready }
         }
+    }
+
+    private func locate() {
+        locator.desiredAccuracy = place.isPrecise ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
+        locator.requestLocation()
     }
 
     func chooseHome(_ spot: Coordinate) {
@@ -330,6 +334,21 @@ final class AppModel: NSObject, ObservableObject {
         }
     }
 
+    /// Whether to use the Mac's exact position rather than one within about 250 feet. Neither is ever sent.
+    var precise: Bool {
+        get { place.isPrecise }
+        set {
+            place.setPrecise(newValue)
+            savePlace()
+            if newValue {
+                useMyLocation()
+            } else if home != nil {
+                if locationState == .asking { locationState = .ready }
+                tick()
+            }
+        }
+    }
+
     /// Location was turned off, and the person would still like to use the spot we have.
     func keepSpot() {
         place.keepSpot()
@@ -337,7 +356,7 @@ final class AppModel: NSObject, ObservableObject {
     }
 
     private func lookAgain() {
-        if place.lookAgain() { locator.requestLocation() }
+        if place.lookAgain() { locate() }
     }
 
     private func permissionChanged() {
@@ -350,7 +369,7 @@ final class AppModel: NSObject, ObservableObject {
         let wasPaused = place.isPaused
         if place.permission(now) {
             locationState = .asking
-            locator.requestLocation()
+            locate()
         } else if now == .denied, locationState == .asking {
             locationState = .denied
         } else if now == .allowed, locationState == .denied {
@@ -416,18 +435,26 @@ final class AppModel: NSObject, ObservableObject {
     }
 
     private func loadPlace() {
-        guard let lat = defaults.object(forKey: "lat") as? Double, let lon = defaults.object(forKey: "lon") as? Double else { return }
+        let precise = defaults.bool(forKey: "precise")
+        guard let lat = defaults.object(forKey: "lat") as? Double, let lon = defaults.object(forKey: "lon") as? Double else {
+            place.setPrecise(precise)
+            return
+        }
         // Earlier versions kept every decimal place, and followed the Mac without asking.
         let old = defaults.bool(forKey: "automatic")
         defaults.removeObject(forKey: "automatic")
         let area = (defaults.array(forKey: "area") as? [Double]).flatMap { $0.count == 2 ? Coordinate($0[0], $0[1]) : nil }
-        place = PlaceState(home: Coordinate(lat, lon), area: area, fromMac: old || defaults.bool(forKey: "fromMac"), follows: defaults.bool(forKey: "follows"))
+        place = PlaceState(home: Coordinate(lat, lon), area: area, fromMac: old || defaults.bool(forKey: "fromMac"), follows: defaults.bool(forKey: "follows"),
+                           isPrecise: precise, accuracy: defaults.object(forKey: "accuracy") as? Double)
         savePlace()
         locationState = .ready
         if let area = place.area { feeds.setPlace(area, at: Date()) }
     }
 
     private func savePlace() {
+        // Kept even with no home yet, since macOS may take a while to say where that is.
+        if place.isPrecise { defaults.set(true, forKey: "precise") } else { defaults.removeObject(forKey: "precise") }
+        if let accuracy = place.accuracy { defaults.set(accuracy, forKey: "accuracy") } else { defaults.removeObject(forKey: "accuracy") }
         guard let home, let area = place.area else {
             for key in ["lat", "lon", "area", "fromMac", "follows", "automatic"] { defaults.removeObject(forKey: key) }
             return
@@ -801,9 +828,10 @@ extension AppModel: CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let c = locations.last?.coordinate else { return }
-        let spot = Coordinate(c.latitude, c.longitude)
-        Task { @MainActor in if place.found(spot) { moved() } }
+        // macOS marks an answer it can't stand behind with a negative accuracy.
+        guard let fix = locations.last, fix.horizontalAccuracy >= 0 else { return }
+        let spot = Coordinate(fix.coordinate.latitude, fix.coordinate.longitude), accuracy = fix.horizontalAccuracy
+        Task { @MainActor in if place.found(spot, accuracy: accuracy) { moved() } }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
